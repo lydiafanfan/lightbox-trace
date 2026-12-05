@@ -1,5 +1,5 @@
 // 离线缓存：先用缓存，同时在后台更新。更新应用后，把 VERSION 改一下即可强制刷新。
-const VERSION = 'lightbox-v2';
+const VERSION = 'lightbox-v3';
 const ASSETS = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 
 self.addEventListener('install', e => {

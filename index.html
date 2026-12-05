@@ -1221,7 +1221,7 @@ shield.addEventListener('touchmove', e => e.preventDefault(), { passive: false }
 /* ====================================================================
    常亮 + 发热提醒
 ==================================================================== */
-let wl = null, wakeMsg = '';
+let wl = null, wakeMsg = '导入图片后会自动尝试保持屏幕常亮。';
 async function requestWake() {
   try {
     if (!('wakeLock' in navigator)) { wakeMsg = '当前浏览器不支持自动保持常亮。请到「设置 → 显示与亮度 → 自动锁定」改成「永不」。'; updateWake(); return; }
