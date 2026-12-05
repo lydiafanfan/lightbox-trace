@@ -1,0 +1,1770 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="灯箱描图">
+<meta name="theme-color" content="#ffffff">
+<meta name="format-detection" content="telephone=no">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<title>灯箱描图</title>
+<style>
+:root{
+  --fg:#1c1c1e; --muted:#6b7280; --panel:rgba(250,250,252,.95); --line:rgba(0,0,0,.13);
+  --chip:rgba(0,0,0,.06); --accent:#1d6fe8; --accent-fg:#fff; --danger:#d92d20;
+  --ui-font:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Helvetica Neue","Microsoft YaHei",sans-serif;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --fg:#f2f2f7; --muted:#9aa0aa; --panel:rgba(30,30,33,.95); --line:rgba(255,255,255,.16);
+    --chip:rgba(255,255,255,.1); --accent:#4c93ff; --accent-fg:#06142e;
+  }
+}
+:root[data-theme="dark"]{
+  --fg:#f2f2f7; --muted:#9aa0aa; --panel:rgba(30,30,33,.95); --line:rgba(255,255,255,.16);
+  --chip:rgba(255,255,255,.1); --accent:#4c93ff; --accent-fg:#06142e;
+}
+*{box-sizing:border-box}
+html,body{
+  margin:0; height:100%; width:100%; overflow:hidden; position:fixed; inset:0;
+  background:#fff; color:var(--fg); font-family:var(--ui-font);
+  overscroll-behavior:none; touch-action:none;
+  -webkit-user-select:none; user-select:none; -webkit-touch-callout:none;
+  -webkit-tap-highlight-color:transparent; -webkit-text-size-adjust:100%;
+}
+#stage{position:fixed; inset:0; width:100%; height:100%; display:block; touch-action:none}
+button,label,select,input{font-family:inherit; touch-action:manipulation}
+[hidden]{display:none !important}
+
+/* ---------- 空状态 ---------- */
+#empty{position:fixed; inset:0; display:flex; align-items:center; justify-content:center; padding:20px 20px 120px; pointer-events:none; z-index:5}
+#empty .card{pointer-events:auto; max-width:480px; width:100%; background:var(--panel); border:1px solid var(--line); border-radius:24px; padding:26px 24px; text-align:center; box-shadow:0 10px 40px rgba(0,0,0,.14)}
+#empty h1{margin:0 0 6px; font-size:26px}
+#empty p{margin:6px 0; color:var(--muted); font-size:15px; line-height:1.5}
+#empty ol{text-align:left; color:var(--fg); font-size:15px; line-height:1.7; padding-left:22px; margin:14px 0}
+#empty .tip{background:var(--chip); border-radius:12px; padding:10px 12px; font-size:14px; color:var(--fg); margin:12px 0 16px}
+
+/* ---------- 底部工具栏 ---------- */
+#dock{
+  position:fixed; left:50%; transform:translateX(-50%);
+  bottom:calc(10px + env(safe-area-inset-bottom)); z-index:30;
+  display:flex; align-items:stretch; gap:2px; padding:6px;
+  background:var(--panel); border:1px solid var(--line); border-radius:24px;
+  -webkit-backdrop-filter:blur(18px); backdrop-filter:blur(18px);
+  box-shadow:0 6px 28px rgba(0,0,0,.2); max-width:calc(100vw - 12px); overflow-x:auto; touch-action:pan-x;
+  transition:opacity .45s ease, visibility 0s linear 0s;
+}
+.dbtn{
+  flex:0 0 auto; min-width:58px; min-height:54px; padding:4px 6px; border:0; background:transparent; color:var(--fg);
+  border-radius:17px; font-size:12px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px;
+}
+.dbtn .ic{font-size:22px; line-height:1}
+.dbtn.on{background:var(--chip)}
+.dbtn.lockbtn{background:var(--accent); color:var(--accent-fg); min-width:76px; font-weight:600}
+.dbtn.fold{min-width:40px; color:var(--muted)}
+#dock.collapsed .dbtn:not(.lockbtn):not(.fold){display:none}
+
+/* ---------- 面板 ---------- */
+#sheet{
+  position:fixed; left:50%; transform:translateX(-50%); z-index:29;
+  bottom:calc(86px + env(safe-area-inset-bottom));
+  width:min(580px, calc(100vw - 16px)); max-height:min(60vh, 540px);
+  display:flex; flex-direction:column;
+  background:var(--panel); border:1px solid var(--line); border-radius:22px;
+  -webkit-backdrop-filter:blur(20px); backdrop-filter:blur(20px);
+  box-shadow:0 8px 34px rgba(0,0,0,.22);
+  transition:opacity .45s ease;
+}
+#sheet.closed{display:none}
+.sheet-head{display:flex; align-items:center; justify-content:space-between; padding:10px 8px 4px 18px}
+.sheet-head b{font-size:17px}
+.xbtn{width:44px; height:44px; border:0; background:transparent; font-size:20px; color:var(--muted); border-radius:12px}
+.sheet-body{overflow-y:auto; -webkit-overflow-scrolling:touch; overscroll-behavior:contain; touch-action:pan-y; padding:0 18px 18px}
+.sheet-body h4{margin:16px 0 6px; font-size:13px; color:var(--muted); font-weight:600; letter-spacing:.02em}
+.row{display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin:8px 0}
+.btn{
+  min-height:44px; min-width:44px; padding:0 14px; border-radius:12px; border:1px solid var(--line);
+  background:var(--chip); color:var(--fg); font-size:15px; display:inline-flex; align-items:center; justify-content:center; gap:6px;
+}
+.btn:active{filter:brightness(.92)}
+.btn.primary{background:var(--accent); color:var(--accent-fg); border-color:transparent; font-weight:600}
+.btn.danger{color:var(--danger)}
+.btn.big{min-height:50px; font-size:16px; padding:0 20px}
+.note{font-size:13px; color:var(--muted); line-height:1.55; margin:8px 0}
+.seg{display:inline-flex; background:var(--chip); border-radius:12px; padding:3px; gap:2px; flex-wrap:wrap}
+.seg button{min-height:38px; min-width:52px; padding:0 12px; border:0; background:transparent; color:var(--fg); border-radius:9px; font-size:15px}
+.seg button.on{background:var(--panel); box-shadow:0 1px 4px rgba(0,0,0,.2); font-weight:600}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]) .seg button.on{background:rgba(255,255,255,.18)} }
+.sl{margin:10px 0}
+.sl label{display:flex; justify-content:space-between; font-size:15px}
+.sl label b{font-weight:600; font-variant-numeric:tabular-nums; color:var(--accent)}
+.sl input[type=range]{width:100%; height:34px; margin:2px 0 0; accent-color:var(--accent); touch-action:pan-y}
+.tg{display:flex; align-items:center; justify-content:space-between; min-height:46px; font-size:16px; border-bottom:1px solid var(--line)}
+.tg:last-child{border-bottom:0}
+.tg input{appearance:none; -webkit-appearance:none; width:52px; height:32px; border-radius:16px; background:rgba(120,120,128,.35); position:relative; transition:background .2s; flex:0 0 auto; margin:0}
+.tg input::after{content:""; position:absolute; top:2px; left:2px; width:28px; height:28px; border-radius:50%; background:#fff; box-shadow:0 1px 3px rgba(0,0,0,.35); transition:transform .2s}
+.tg input:checked{background:var(--accent)}
+.tg input:checked::after{transform:translateX(20px)}
+.field{display:flex; align-items:center; gap:8px}
+.field input[type=number], .field select, .txtin{
+  height:44px; border-radius:12px; border:1px solid var(--line); background:var(--chip); color:var(--fg);
+  font-size:16px; padding:0 10px; width:110px; -webkit-user-select:text; user-select:text;
+}
+.field select{width:auto}
+.kv{display:flex; justify-content:space-between; gap:12px; font-size:15px; padding:6px 0}
+.kv b{font-variant-numeric:tabular-nums}
+.infobox{background:var(--chip); border-radius:12px; padding:10px 12px; font-size:14px; line-height:1.6; margin:8px 0}
+.pad{display:grid; grid-template-columns:repeat(3,56px); grid-template-rows:repeat(3,50px); gap:6px}
+.pad button{min-height:0}
+.pad .u{grid-column:2; grid-row:1} .pad .l{grid-column:1; grid-row:2} .pad .r{grid-column:3; grid-row:2} .pad .d{grid-column:2; grid-row:3}
+.pad .m{grid-column:2; grid-row:2; display:flex; align-items:center; justify-content:center; font-size:12px; color:var(--muted)}
+.swatches{display:flex; gap:12px}
+.sw{width:44px; height:44px; border-radius:50%; border:3px solid transparent; box-shadow:0 0 0 1px var(--line); padding:0}
+.sw.on{border-color:var(--fg)}
+.recent{display:grid; grid-template-columns:repeat(auto-fill,minmax(92px,1fr)); gap:10px}
+.th{position:relative; aspect-ratio:1; border-radius:12px; overflow:hidden; border:1px solid var(--line); background:#ddd}
+.th img{width:100%; height:100%; object-fit:cover; display:block}
+.th.cur{outline:3px solid var(--accent)}
+.th .x{position:absolute; top:3px; right:3px; width:26px; height:26px; border-radius:50%; border:0; background:rgba(0,0,0,.55); color:#fff; font-size:13px; padding:0}
+details{border-bottom:1px solid var(--line); padding:4px 0}
+details summary{min-height:44px; display:flex; align-items:center; font-size:16px; font-weight:600; cursor:pointer; list-style:none}
+details summary::-webkit-details-marker{display:none}
+details summary::before{content:"▸"; margin-right:8px; color:var(--muted)}
+details[open] summary::before{content:"▾"}
+details p, details ol, details ul{font-size:14.5px; line-height:1.7; margin:4px 0 10px; color:var(--fg)}
+details ol, details ul{padding-left:22px}
+
+/* ---------- 提示 ---------- */
+#toast{
+  position:fixed; left:50%; bottom:calc(100px + env(safe-area-inset-bottom)); transform:translate(-50%,10px);
+  max-width:min(560px, calc(100vw - 32px)); padding:12px 18px; border-radius:16px; z-index:90;
+  background:rgba(28,28,30,.92); color:#fff; font-size:15px; line-height:1.5; text-align:center;
+  opacity:0; pointer-events:none; transition:opacity .3s, transform .3s;
+}
+#toast.show{opacity:1; transform:translate(-50%,0)}
+body.locked #toast{bottom:calc(40px + env(safe-area-inset-bottom))}
+
+/* ---------- 锁定 ---------- */
+#shield{position:fixed; inset:0; z-index:60; display:none; touch-action:none; background:transparent}
+body.locked #shield{display:block}
+body.locked #dock, body.locked #sheet, body.locked #empty{opacity:0; visibility:hidden; pointer-events:none; transition:opacity .45s ease, visibility 0s linear .45s}
+#unlockBtn{
+  position:fixed; z-index:70; width:64px; height:64px; border-radius:50%; border:0; padding:0;
+  display:none; align-items:center; justify-content:center; font-size:22px;
+  background:rgba(128,128,128,.28); color:#000; opacity:.4; touch-action:none;
+}
+body.locked #unlockBtn{display:flex}
+body.locked.dimlock #unlockBtn{opacity:.16}
+#unlockBtn.tl{top:calc(10px + env(safe-area-inset-top)); left:calc(10px + env(safe-area-inset-left))}
+#unlockBtn.tr{top:calc(10px + env(safe-area-inset-top)); right:calc(10px + env(safe-area-inset-right))}
+#unlockBtn.bl{bottom:calc(10px + env(safe-area-inset-bottom)); left:calc(10px + env(safe-area-inset-left))}
+#unlockBtn.br{bottom:calc(10px + env(safe-area-inset-bottom)); right:calc(10px + env(safe-area-inset-right))}
+#ring{position:fixed; z-index:80; width:96px; height:96px; margin:-48px 0 0 -48px; pointer-events:none}
+#ring svg{width:100%; height:100%; transform:rotate(-90deg)}
+#ring circle{fill:rgba(0,0,0,.25); stroke:#ef4444; stroke-width:7; stroke-linecap:round; stroke-dasharray:264; stroke-dashoffset:264}
+#ring.go circle{animation:ringfill 2s linear forwards}
+@keyframes ringfill{to{stroke-dashoffset:0}}
+
+/* ---------- 校准 ---------- */
+#calib{position:fixed; inset:0; z-index:100; background:#fff; color:#111; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:16px; padding:20px; touch-action:pan-y}
+#calibSq{border:3px solid #e11d48; background:rgba(225,29,72,.05); flex:0 0 auto}
+#calib .msg{max-width:520px; text-align:center; font-size:16px; line-height:1.6}
+#calib .field input{width:120px; background:#f1f1f4; color:#111; border-color:#ccc}
+
+/* ---------- 裁剪 ---------- */
+#crop{position:fixed; inset:0; z-index:100; background:#111; touch-action:none}
+#cropCv{position:absolute; inset:0; width:100%; height:100%; touch-action:none}
+.cropbar{position:absolute; left:0; right:0; bottom:calc(14px + env(safe-area-inset-bottom)); display:flex; gap:10px; justify-content:center; flex-wrap:wrap; padding:0 12px}
+.cropbar .btn{background:rgba(255,255,255,.14); color:#fff; border-color:rgba(255,255,255,.28)}
+.cropbar .btn.primary{background:var(--accent); color:var(--accent-fg); border-color:transparent}
+.croptip{position:absolute; top:calc(12px + env(safe-area-inset-top)); left:0; right:0; text-align:center; color:#fff; font-size:14px; opacity:.85; pointer-events:none}
+
+/* ---------- 取色 ---------- */
+#picker{
+  position:fixed; top:calc(10px + env(safe-area-inset-top)); left:50%; transform:translateX(-50%); z-index:40;
+  width:min(560px, calc(100vw - 16px)); background:var(--panel); border:1px solid var(--line); border-radius:18px;
+  padding:6px 8px 10px 14px; -webkit-backdrop-filter:blur(18px); backdrop-filter:blur(18px); box-shadow:0 6px 24px rgba(0,0,0,.2);
+}
+.pk-head{display:flex; align-items:center; gap:8px}
+.pk-head b{font-size:16px}
+.pk-head .tip{flex:1; font-size:13px; color:var(--muted)}
+#pkList{display:flex; gap:8px; flex-wrap:wrap; margin-top:2px}
+.pk{display:flex; align-items:center; gap:8px; min-height:46px; padding:4px 12px 4px 4px; border-radius:12px; background:var(--chip); border:0; color:var(--fg); font-size:14px; text-align:left}
+.pk i{width:36px; height:36px; border-radius:9px; box-shadow:0 0 0 1px var(--line); display:block; flex:0 0 auto}
+.pk small{display:block; color:var(--muted); font-size:12px}
+
+/* ---------- 聚光灯设置完成按钮 ---------- */
+#spotDone{position:fixed; left:50%; transform:translateX(-50%); bottom:calc(24px + env(safe-area-inset-bottom)); z-index:45; box-shadow:0 6px 24px rgba(0,0,0,.3)}
+
+/* ---------- 导出 ---------- */
+#export{position:fixed; inset:0; z-index:110; background:rgba(0,0,0,.5); display:flex; align-items:center; justify-content:center; padding:12px}
+.ex-card{width:min(640px,100%); max-height:100%; overflow-y:auto; -webkit-overflow-scrolling:touch; touch-action:pan-y; background:var(--panel); border:1px solid var(--line); border-radius:22px; padding:4px 18px 18px; -webkit-backdrop-filter:blur(20px); backdrop-filter:blur(20px)}
+.ex-img{border-radius:12px; border:1px solid var(--line); padding:8px; margin:6px 0 4px; background:repeating-conic-gradient(#d8d8dc 0 25%, #fff 0 50%) 0 0/16px 16px}
+#exImg{display:block; max-width:100%; max-height:38vh; margin:0 auto; -webkit-touch-callout:default; -webkit-user-select:auto; user-select:auto; pointer-events:auto}
+body.locked #picker, body.locked #spotDone{display:none}
+</style>
+</head>
+<body>
+<canvas id="stage"></canvas>
+
+<div id="empty">
+  <div class="card">
+    <h1>灯箱描图</h1>
+    <p>把 iPad 当灯箱：屏幕显示参考图，纸放在上面，用铅笔描。</p>
+    <ol>
+      <li>选择一张参考图</li>
+      <li>在「滤镜」里转成黑线白底的线稿</li>
+      <li>在「尺寸」里校准并设置真实大小</li>
+      <li>放好纸，点「锁定」，开始描</li>
+    </ol>
+    <div class="tip">💡 开始前请先把屏幕亮度调到最高，并把「自动锁定」设为「永不」。</div>
+    <label class="btn primary big" for="file2">📷 选择图片</label>
+    <input id="file2" type="file" accept="image/*" hidden>
+  </div>
+</div>
+
+<div id="shield"></div>
+<button id="unlockBtn" class="tl" aria-label="长按 2 秒解锁">🔓</button>
+<div id="ring" hidden><svg viewBox="0 0 96 96"><circle cx="48" cy="48" r="42" pathLength="264"/></svg></div>
+<div id="toast" role="status" aria-live="polite"></div>
+
+<div id="sheet" class="closed">
+  <div class="sheet-head"><b id="sheetTitle"></b><button class="xbtn" id="sheetClose" aria-label="关闭">✕</button></div>
+  <div class="sheet-body">
+
+    <!-- 导入 -->
+    <section id="p-import" hidden>
+      <div class="row">
+        <label class="btn primary big" for="file">📷 选择图片</label>
+        <input id="file" type="file" accept="image/*" hidden>
+        <button class="btn big" id="bPaste">📋 粘贴图片</button>
+      </div>
+      <p class="note">支持 JPG / PNG / HEIC / WebP。选择后会自动适应屏幕，并记住上次的摆放。</p>
+      <h4>最近使用</h4>
+      <div class="recent" id="recent"></div>
+      <p class="note" id="recentEmpty">还没有历史图片。</p>
+    </section>
+
+    <!-- 摆放 -->
+    <section id="p-place" hidden>
+      <div class="row">
+        <button class="btn" id="bFit">⤢ 适应屏幕</button>
+        <button class="btn" id="bRotL">↺ 90°</button>
+        <button class="btn" id="bRotR">↻ 90°</button>
+        <button class="btn" id="bFlip">⇋ 水平翻转</button>
+      </div>
+      <div class="row"><button class="btn" id="bCrop">✂️ 裁剪图片</button><span class="note" id="cropNote" style="margin:0"></span></div>
+      <h4>微调位置（长按可连续移动）</h4>
+      <div class="row" style="align-items:flex-start;gap:20px">
+        <div class="pad">
+          <button class="btn u" data-dir="u">▲</button>
+          <button class="btn l" data-dir="l">◀</button>
+          <div class="m">图像</div>
+          <button class="btn r" data-dir="r">▶</button>
+          <button class="btn d" data-dir="d">▼</button>
+        </div>
+        <div>
+          <div class="note" style="margin-top:0">每次移动</div>
+          <div class="seg" id="stepSeg">
+            <button data-v="0.5">0.5mm</button><button data-v="1">1mm</button><button data-v="5">5mm</button><button data-v="20">20mm</button>
+          </div>
+        </div>
+      </div>
+      <h4>旋转</h4>
+      <div class="row">
+        <button class="btn" data-rot="-1">−1°</button><button class="btn" data-rot="-0.1">−0.1°</button>
+        <b id="rotVal" style="min-width:76px;text-align:center;font-variant-numeric:tabular-nums">0°</b>
+        <button class="btn" data-rot="0.1">+0.1°</button><button class="btn" data-rot="1">+1°</button>
+        <button class="btn" id="bRotReset">回正</button>
+      </div>
+      <h4>缩放</h4>
+      <div class="row">
+        <button class="btn" data-sc="0.99">−1%</button><button class="btn" data-sc="0.999">−0.1%</button>
+        <b id="scVal" style="min-width:110px;text-align:center;font-variant-numeric:tabular-nums">—</b>
+        <button class="btn" data-sc="1.001">+0.1%</button><button class="btn" data-sc="1.01">+1%</button>
+      </div>
+      <p class="note">解锁状态下也可以直接在屏幕上操作：单指拖动平移，双指捏合缩放并旋转。锁定后这些全部失效。</p>
+    </section>
+
+    <!-- 滤镜 -->
+    <section id="p-filter" hidden>
+      <div class="seg" id="modeSeg">
+        <button data-v="orig">原图</button><button data-v="gray">灰度</button><button data-v="bw">黑白</button><button data-v="line">线稿</button><button data-v="tone">明暗</button>
+      </div>
+      <p class="note" id="modeNote"></p>
+      <div class="sl" data-k="bright" data-modes="orig gray bw line tone"><label>亮度 <b></b></label><input type="range" min="-100" max="100" step="1"></div>
+      <div class="sl" data-k="contrast" data-modes="orig gray bw line tone"><label>对比度 <b></b></label><input type="range" min="0.3" max="3" step="0.05"></div>
+      <div class="sl" data-k="thresh" data-modes="bw"><label>黑白阈值 <b></b></label><input type="range" min="1" max="254" step="1"></div>
+      <div class="sl" data-k="sens" data-modes="line"><label>边缘灵敏度（越大线越多） <b></b></label><input type="range" min="0" max="100" step="1"></div>
+      <div class="sl" data-k="thick" data-modes="line"><label>线条粗细 <b></b></label><input type="range" min="0" max="6" step="0.5"></div>
+      <div class="sl" data-k="denoise" data-modes="bw line tone"><label>去噪平滑 <b></b></label><input type="range" min="0" max="4" step="0.5"></div>
+      <div class="sl" data-k="despeckle" data-modes="line"><label>清理碎线（越大，零碎短线去得越多） <b></b></label><input type="range" min="0" max="100" step="1"></div>
+      <div class="sl" data-k="detail" data-modes="line"><label>细节层级（100＝全部细节，往左只留大轮廓） <b></b></label><input type="range" min="0" max="100" step="1"></div>
+      <div class="sl" data-k="levels" data-modes="tone"><label>明暗层次数 <b></b></label><input type="range" min="2" max="8" step="1"></div>
+      <div class="tg"><span>反色（黑线白底 ⇄ 白线黑底）</span><input type="checkbox" id="tgInvert"></div>
+      <h4>纸张厚度（一键适配透光）</h4>
+      <div class="seg" id="paperThickSeg"><button data-v="thin">薄纸</button><button data-v="mid">普通纸</button><button data-v="thick">厚纸</button></div>
+      <p class="note">会自动调整线条粗细和对比度：纸越厚，线越要粗、越要黑。之后仍可手动微调。</p>
+      <h4>工具</h4>
+      <div class="row"><button class="btn" id="bPick">🎨 取色吸管</button><button class="btn" id="bExport">💾 导出线稿 PNG</button><button class="btn" id="bFilterReset">恢复默认</button></div>
+    </section>
+
+    <!-- 尺寸 -->
+    <section id="p-size" hidden>
+      <div class="infobox" id="curSize">未导入图片</div>
+      <h4>真实尺寸</h4>
+      <div class="row">
+        <div class="field"><span>宽</span><input type="number" id="inW" inputmode="decimal" step="any" min="0"></div>
+        <div class="field"><span>高</span><input type="number" id="inH" inputmode="decimal" step="any" min="0"></div>
+        <select id="unitSel" class="txtin" style="width:auto"><option value="cm">厘米 cm</option><option value="mm">毫米 mm</option><option value="in">英寸 in</option></select>
+      </div>
+      <div class="row"><button class="btn primary" id="bApplyReal">应用真实尺寸</button></div>
+      <p class="note">改宽或高，另一个会按图片比例自动算出。尺寸是否准确，取决于下面的屏幕校准。</p>
+      <h4>纸张</h4>
+      <div class="row">
+        <div class="field">
+          <select id="paperSel">
+            <option value="A3">A3 · 297×420</option><option value="A4">A4 · 210×297</option><option value="A5">A5 · 148×210</option>
+            <option value="B5">B5 · 176×250</option><option value="Letter">Letter · 216×279</option><option value="custom">自定义…</option>
+          </select>
+        </div>
+        <div class="seg" id="orientSeg"><button data-v="p">竖放</button><button data-v="l">横放</button></div>
+      </div>
+      <div class="row" id="paperCustom" hidden>
+        <div class="field"><span>宽</span><input type="number" id="paperCW" inputmode="decimal" step="any" min="10"><span>mm</span></div>
+        <div class="field"><span>高</span><input type="number" id="paperCH" inputmode="decimal" step="any" min="10"><span>mm</span></div>
+      </div>
+      <div class="tg"><span>在屏幕上显示纸张范围框</span><input type="checkbox" id="tgPaper"></div>
+      <div class="row"><button class="btn" id="bFitPaper">图片适应纸张（按真实大小）</button></div>
+      <h4>屏幕校准</h4>
+      <div class="kv"><span>当前换算</span><b id="calibInfo"></b></div>
+      <div class="row"><button class="btn" id="bCalib">📐 开始校准（需要一把尺子）</button></div>
+      <p class="note">网页无法得知屏幕的真实物理大小，所以第一次使用请校准一次，之后会记住。</p>
+    </section>
+
+    <!-- 对位 -->
+    <section id="p-guide" hidden>
+      <div class="tg"><span>四角十字标记</span><input type="checkbox" id="tgCorners"></div>
+      <div class="tg"><span>中心十字线</span><input type="checkbox" id="tgCenter"></div>
+      <div class="tg"><span>网格线</span><input type="checkbox" id="tgGrid"></div>
+      <div class="row">
+        <div class="seg" id="gridTypeSeg"><button data-v="phys">按实际间距</button><button data-v="img">按图片等分</button></div>
+        <div class="field"><input type="number" id="gridVal" inputmode="decimal" step="any" min="1"><span id="gridUnit">mm</span></div>
+      </div>
+      <div class="tg" id="gridLabelRow"><span>格子里标注 A1、B2…（格子法）</span><input type="checkbox" id="tgGridLabel"></div>
+      <h4>构图线</h4>
+      <div class="seg" id="compSeg"><button data-v="none">无</button><button data-v="third">三分线</button><button data-v="golden">黄金分割</button><button data-v="diag">对角线</button><button data-v="cross">米字格</button></div>
+      <p class="note">显示了纸张框就画在纸张上，否则画在图片上。</p>
+      <h4>聚光灯</h4>
+      <div class="tg"><span>启用（区域外变淡，帮你专注一块）</span><input type="checkbox" id="tgSpot"></div>
+      <div class="row">
+        <button class="btn" id="bSpotSet">▭ 设置区域</button>
+        <div class="seg" id="spotModeSeg"><button data-v="dim">区域外变淡</button><button data-v="hide">区域外隐藏</button></div>
+      </div>
+      <p class="note">区域固定在屏幕上。设置好后，拖动图片就能选择要描的部分。</p>
+      <h4>标记颜色（选透过纸最容易看见的）</h4>
+      <div class="swatches" id="swatches">
+        <button class="sw" data-c="#e5252a" style="background:#e5252a" aria-label="红"></button>
+        <button class="sw" data-c="#1f5fff" style="background:#1f5fff" aria-label="蓝"></button>
+        <button class="sw" data-c="#12a150" style="background:#12a150" aria-label="绿"></button>
+        <button class="sw" data-c="#111111" style="background:#111111" aria-label="黑"></button>
+      </div>
+      <p class="note">四角标记：显示了纸张框就标在纸张四角，否则标在图片四角。可以先在纸上点出十字的位置，纸滑动后拿它重新对位。</p>
+    </section>
+
+    <!-- 分块 -->
+    <section id="p-tile" hidden>
+      <div class="tg"><span>开启分块模式</span><input type="checkbox" id="tgTile"></div>
+      <div class="infobox" id="tileInfo">先导入图片。</div>
+      <div class="sl" id="overlapSl"><label>相邻块重叠 <b id="overlapVal"></b></label><input type="range" id="overlap" min="10" max="20" step="1"></div>
+      <h4>切换到</h4>
+      <div class="row" style="align-items:center;gap:16px">
+        <div class="pad">
+          <button class="btn u" data-t="u">▲</button>
+          <button class="btn l" data-t="l">◀</button>
+          <div class="m" id="tileLbl">—</div>
+          <button class="btn r" data-t="r">▶</button>
+          <button class="btn d" data-t="d">▼</button>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:8px">
+          <button class="btn" data-t="prev">⏮ 上一块</button>
+          <button class="btn primary" data-t="next">下一块 ⏭</button>
+        </div>
+      </div>
+      <p class="note">分块用于图片真实大小超过屏幕时：按屏幕大小把图切成若干块，每块的四角有十字。屏幕上所有可见的十字都对应整幅图中固定的位置，相邻两块的重叠区会有共同的十字，描完一块后把纸移到下一块，对准这些共同十字即可接上。切换块只能在解锁状态下进行。分块时单指拖动可小幅微调。</p>
+    </section>
+
+    <!-- 设置 -->
+    <section id="p-settings" hidden>
+      <h4>画布背景</h4>
+      <div class="seg" id="bgSeg"><button data-v="white">白色</button><button data-v="black">黑色</button></div>
+      <h4>解锁方式（防止误触）</h4>
+      <div class="seg" id="unlockSeg"><button data-v="corner">角标长按</button><button data-v="three">三指长按</button><button data-v="both">两者都可</button></div>
+      <h4>解锁角标位置</h4>
+      <div class="seg" id="cornerSeg"><button data-v="tl">左上</button><button data-v="tr">右上</button><button data-v="bl">左下</button><button data-v="br">右下</button></div>
+      <p class="note">锁定后整个屏幕不响应任何触摸，只有长按 2 秒才会解锁。</p>
+      <div class="tg"><span>锁定后让解锁角标更淡</span><input type="checkbox" id="tgDim"></div>
+      <h4>常亮状态</h4>
+      <div class="infobox" id="wakeInfo">检测中…</div>
+
+      <h4>使用帮助</h4>
+      <details open><summary>基本流程</summary>
+        <ol>
+          <li><b>导入</b>：选一张参考图。</li>
+          <li><b>滤镜</b>：选「线稿」，调到线条清楚；线越黑、背景越白，透过纸越容易看见。</li>
+          <li><b>尺寸</b>：第一次先「屏幕校准」，再输入图片想要的实际宽度，点「应用真实尺寸」。图比屏幕大就用「分块」。</li>
+          <li><b>对位</b>：开启纸张框、十字标记，方便放纸。</li>
+          <li><b>锁定</b>：点右下角蓝色「锁定」，所有界面消失，只剩图像，屏幕完全不响应触摸。</li>
+          <li><b>解锁</b>：长按屏幕角落的小圆标 2 秒（或三指长按 2 秒，看设置）。</li>
+        </ol>
+      </details>
+      <details><summary>更多工具</summary>
+        <ul>
+          <li><b>裁剪</b>（摆放）：只保留图的一部分，尺寸按裁剪后计算。</li>
+          <li><b>清理碎线 / 细节层级</b>（滤镜 → 线稿）：先留大轮廓描大形，再逐步加细节。</li>
+          <li><b>明暗</b>（滤镜）：把画面压成 2 到 8 个明暗层次，适合描明暗关系。</li>
+          <li><b>纸张厚度</b>（滤镜）：薄纸、普通纸、厚纸一键适配。</li>
+          <li><b>取色吸管</b>（滤镜）：点图上的位置，显示色号，点色块可复制。</li>
+          <li><b>导出线稿 PNG</b>（滤镜）：已写入真实尺寸，按实际大小打印就是屏幕上的大小。</li>
+          <li><b>格子法 / 构图线 / 聚光灯</b>（对位）：格子标注 A1、B2，三分线等，以及只突出一块区域。</li>
+        </ul>
+      </details>
+      <details><summary>添加到主屏幕（全屏使用）</summary>
+        <ol>
+          <li>用 Safari 打开本页面。</li>
+          <li>点右上角的分享按钮 ⬆︎。</li>
+          <li>选「添加到主屏幕」，点「添加」。</li>
+          <li>以后从主屏幕图标打开，就没有地址栏，全屏显示。</li>
+        </ol>
+      </details>
+      <details><summary>用「引导式访问」彻底锁屏（强烈建议）</summary>
+        <p>网页无法屏蔽 iPad 的系统边缘手势（上滑回主屏、下拉控制中心等），用系统自带的「引导式访问」可以彻底解决：</p>
+        <ol>
+          <li><b>开启</b>：设置 → 辅助功能 → 引导式访问 → 打开，并设置一个密码。</li>
+          <li><b>启动</b>：打开本应用，连按三次顶部按钮（有主屏幕键的机型连按三次主屏幕键）。</li>
+          <li>左下角点「选项」，把「触摸」关掉，点「完成」，再点右上角「开始」。</li>
+          <li>这时整个屏幕不响应触摸，系统手势也失效，放心描图。</li>
+          <li><b>退出</b>：再连按三次，输入密码，点左上角「结束」。</li>
+        </ol>
+        <p>注意：用了「触摸」关闭之后，本应用的解锁角标也点不动，这是正常的，退出引导式访问即可。</p>
+      </details>
+      <details><summary>描图前的小提醒</summary>
+        <ul>
+          <li>把亮度调到最高；设置 → 显示与亮度 → 自动锁定 → 永不。</li>
+          <li>描很久会发热，不要边充电边长时间满亮度；本应用连续点亮约 30 分钟会提示一次。</li>
+          <li>纸太厚看不清时：用线稿并调高「线条粗细」，关灯或在暗处更清晰。</li>
+          <li>建议给 iPad 贴一张屏幕保护膜，防止铅笔划伤。</li>
+        </ul>
+      </details>
+    </section>
+  </div>
+</div>
+
+<nav id="dock" aria-label="工具栏">
+  <button class="dbtn fold" id="bFold" aria-label="收起或展开工具栏"><span class="ic">⌄</span><span>收起</span></button>
+  <button class="dbtn" data-panel="import"><span class="ic">📷</span><span>导入</span></button>
+  <button class="dbtn" data-panel="place"><span class="ic">✋</span><span>摆放</span></button>
+  <button class="dbtn" data-panel="filter"><span class="ic">🎚️</span><span>滤镜</span></button>
+  <button class="dbtn" data-panel="size"><span class="ic">📏</span><span>尺寸</span></button>
+  <button class="dbtn" data-panel="guide"><span class="ic">✛</span><span>对位</span></button>
+  <button class="dbtn" data-panel="tile"><span class="ic">▦</span><span>分块</span></button>
+  <button class="dbtn" data-panel="settings"><span class="ic">⚙️</span><span>设置帮助</span></button>
+  <button class="dbtn lockbtn" id="bLock"><span class="ic">🔒</span><span>锁定</span></button>
+</nav>
+
+<div id="calib" hidden>
+  <div id="calibSq"></div>
+  <div class="msg">屏幕上这个红框，按现在的换算应该是 <b><span id="calibNom">10</span> 厘米</b>见方。<br>请用尺子量它<b>外边缘</b>的实际边长，把量到的数字填在下面（可以带小数，例如 9.6）。</div>
+  <div class="field"><input type="number" id="calibIn" inputmode="decimal" step="any" min="1"><span>厘米</span></div>
+  <div class="row"><button class="btn primary big" id="calibOk">确定</button><button class="btn big" id="calibCancel" style="color:#111">取消</button></div>
+</div>
+
+<div id="crop" hidden>
+  <canvas id="cropCv"></canvas>
+  <div class="croptip">拖动白框的边和角，选出要保留的范围</div>
+  <div class="cropbar">
+    <button class="btn" id="cropReset">全图</button>
+    <button class="btn" id="cropCancel">取消</button>
+    <button class="btn primary" id="cropOk">确定裁剪</button>
+  </div>
+</div>
+
+<div id="picker" hidden>
+  <div class="pk-head"><b>🎨 取色</b><span class="tip">点图上任意位置；点色块可复制色号</span><button class="xbtn" id="pkDone" aria-label="结束取色">✕</button></div>
+  <div id="pkList"></div>
+</div>
+
+<button class="btn primary big" id="spotDone" hidden>完成区域设置</button>
+
+<div id="export" hidden>
+  <div class="ex-card">
+    <div class="sheet-head"><b>导出线稿</b><button class="xbtn" id="exClose" aria-label="关闭">✕</button></div>
+    <div class="ex-img"><img id="exImg" alt="导出预览"></div>
+    <div class="tg"><span>透明背景（只保留线条，适用于黑白、线稿）</span><input type="checkbox" id="exTrans"></div>
+    <div class="infobox" id="exInfo"></div>
+    <div class="row"><button class="btn primary big" id="exSave">💾 保存 / 分享</button></div>
+    <p class="note">如果点了没有反应，请<b>长按上面的图片</b>，选择「存储到照片」或「拷贝」。导出的 PNG 已写入真实尺寸，按「实际大小」打印就和屏幕上一样大。</p>
+  </div>
+</div>
+
+<script>
+(() => {
+'use strict';
+/* ====================================================================
+   工具
+==================================================================== */
+const $ = s => document.querySelector(s);
+const $$ = s => Array.from(document.querySelectorAll(s));
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const norm360 = d => ((d % 360) + 360) % 360;
+const norm180 = d => { d = norm360(d); return d > 180 ? d - 360 : d; };
+const fmt = (v, n = 1) => (Math.round(v * Math.pow(10, n)) / Math.pow(10, n)).toString();
+const UNIT_MM = { mm: 1, cm: 10, in: 25.4 };
+const PAPERS = { A3: [297, 420], A4: [210, 297], A5: [148, 210], B5: [176, 250], Letter: [215.9, 279.4] };
+const HOLD_MS = 2000;
+const PREVIEW_D = 900, FINAL_D = 2400, MAX_SRC = 3000;
+
+const isIPad = /iPad|Macintosh/.test(navigator.userAgent) && (navigator.maxTouchPoints || 0) > 1;
+const DEFAULT_PX_PER_CM = isIPad ? 52 : 37.8;   // iPad(11/13寸) ≈ 132 CSS px/inch；其他按 96dpi
+
+/* ====================================================================
+   状态
+==================================================================== */
+const G = {   // 全局设置（会保存）
+  pxPerCm: DEFAULT_PX_PER_CM, calibrated: false,
+  bg: 'white', mark: '#e5252a',
+  corners: false, center: false, grid: false, gridType: 'phys', gridMm: 10, gridN: 4,
+  paperOn: false, paperKey: 'A4', paperW: 210, paperH: 297, land: false,
+  unit: 'cm', unlock: 'corner', corner: 'tl', dim: false, step: 1, folded: false,
+  gridLabel: false, comp: 'none', spotOn: false, spotMode: 'dim', spot: { x: .2, y: .2, w: .6, h: .6 }
+};
+const defFilter = () => ({ mode: 'orig', bright: 0, contrast: 1, thresh: 128, sens: 45, thick: 1, denoise: 1, despeckle: 20, detail: 100, levels: 4, paper: null, invert: false });
+const S = {   // 当前图片的状态
+  img: null,            // {id, name, w, h}
+  src: null,            // 源画布
+  proc: null,           // 处理后的画布
+  view: { cx: 0, cy: 0, scale: 1, rot: 0, flip: false },
+  filter: defFilter(),
+  tile: { on: false, r: 0, c: 0, dx: 0, dy: 0, overlap: 15, margin: 10 },
+  realMm: null,
+  full: null, crop: null,   // 完整源画布；裁剪范围（占完整图的比例）
+  locked: false
+};
+
+/* ====================================================================
+   本地存储（IndexedDB，失败时退回内存）
+==================================================================== */
+const DB = {
+  db: null, mem: new Map(),
+  async init() {
+    try {
+      this.db = await new Promise((res, rej) => {
+        const r = indexedDB.open('lightbox-trace', 1);
+        r.onupgradeneeded = () => {
+          const d = r.result;
+          if (!d.objectStoreNames.contains('kv')) d.createObjectStore('kv');
+          if (!d.objectStoreNames.contains('blobs')) d.createObjectStore('blobs');
+        };
+        r.onsuccess = () => res(r.result);
+        r.onerror = () => rej(r.error);
+        setTimeout(() => rej(new Error('timeout')), 3000);
+      });
+    } catch (e) { this.db = null; }
+  },
+  _do(store, mode, fn) {
+    return new Promise((res, rej) => {
+      if (!this.db) return rej(new Error('nodb'));
+      try {
+        const t = this.db.transaction(store, mode);
+        const rq = fn(t.objectStore(store));
+        t.oncomplete = () => res(rq ? rq.result : undefined);
+        t.onerror = t.onabort = () => rej(t.error);
+      } catch (e) { rej(e); }
+    });
+  },
+  async get(store, k) { try { return await this._do(store, 'readonly', s => s.get(k)); } catch (e) { return this.mem.get(store + ':' + k); } },
+  async set(store, k, v) { this.mem.set(store + ':' + k, v); try { await this._do(store, 'readwrite', s => s.put(v, k)); } catch (e) {} },
+  async del(store, k) { this.mem.delete(store + ':' + k); try { await this._do(store, 'readwrite', s => s.delete(k)); } catch (e) {} }
+};
+
+/* ====================================================================
+   画布与绘制
+==================================================================== */
+const stage = $('#stage');
+const ctx = stage.getContext('2d');
+let DPR = 1, VW = innerWidth, VH = innerHeight;
+let drawQueued = false, interacting = false;
+
+function resizeStage() {
+  const nw = innerWidth, nh = innerHeight;
+  // 屏幕尺寸变化（如旋转 iPad）：保持图像相对屏幕中心的位置不变，物理大小不变
+  if (S.img && !S.tile.on && VW && VH && (nw !== VW || nh !== VH)) {
+    S.view.cx += (nw - VW) / 2; S.view.cy += (nh - VH) / 2;
+  }
+  VW = nw; VH = nh;
+  DPR = Math.min(window.devicePixelRatio || 1, 3);
+  stage.width = Math.round(VW * DPR); stage.height = Math.round(VH * DPR);
+  if (cropEl && !cropEl.hidden && S.full) { sizeCrop(); drawCrop(); }
+  requestDraw();
+}
+function requestDraw() {
+  if (drawQueued) return; drawQueued = true;
+  requestAnimationFrame(() => { drawQueued = false; draw(); });
+}
+
+const ppmm = () => G.pxPerCm / 10;          // 每毫米多少 CSS 像素
+const swapped = () => Math.round(S.view.rot / 90) % 2 !== 0 && Math.abs(norm180(S.view.rot) % 90) < 0.001;
+
+function paperMm() {
+  let w, h;
+  if (G.paperKey === 'custom') { w = G.paperW; h = G.paperH; } else { [w, h] = PAPERS[G.paperKey]; }
+  return G.land ? [Math.max(w, h), Math.min(w, h)] : [Math.min(w, h), Math.max(w, h)];
+}
+
+// 分块信息
+function tileInfo() {
+  if (!S.img) return null;
+  const p = ppmm(), m = S.tile.margin * p, ov = S.tile.overlap * p;
+  const winW = Math.max(50, VW - 2 * m), winH = Math.max(50, VH - 2 * m);
+  const sw = Math.round(norm360(S.view.rot) / 90) % 2 === 1;
+  const dw = (sw ? S.img.h : S.img.w) * S.view.scale, dh = (sw ? S.img.w : S.img.h) * S.view.scale;
+  const stepX = Math.max(20, winW - ov), stepY = Math.max(20, winH - ov);
+  const cols = dw > winW ? Math.ceil((dw - winW) / stepX - 1e-6) + 1 : 1;
+  const rows = dh > winH ? Math.ceil((dh - winH) / stepY - 1e-6) + 1 : 1;
+  return { m, ov, winW, winH, dw, dh, stepX, stepY, cols, rows };
+}
+// 实际用于绘制的位置（分块模式下由块号决定）
+function effView() {
+  const v = S.view;
+  if (!S.tile.on || !S.img) return { cx: v.cx, cy: v.cy, scale: v.scale };
+  const t = tileInfo();
+  S.tile.c = clamp(S.tile.c, 0, t.cols - 1); S.tile.r = clamp(S.tile.r, 0, t.rows - 1);
+  const ox = t.m - S.tile.c * t.stepX + S.tile.dx, oy = t.m - S.tile.r * t.stepY + S.tile.dy;
+  return { cx: ox + t.dw / 2, cy: oy + t.dh / 2, scale: v.scale, ox, oy, t };
+}
+function i2s(x, y, v) {   // 图片坐标（相对图片中心，源像素）→ 屏幕坐标
+  const r = S.view.rot * Math.PI / 180, c = Math.cos(r), s = Math.sin(r);
+  let px = (x * c - y * s) * v.scale; const py = (x * s + y * c) * v.scale;
+  if (S.view.flip) px = -px;
+  return [v.cx + px, v.cy + py];
+}
+function cross(x, y, size, lw) {
+  ctx.beginPath(); ctx.moveTo(x - size, y); ctx.lineTo(x + size, y); ctx.moveTo(x, y - size); ctx.lineTo(x, y + size);
+  ctx.lineWidth = lw; ctx.stroke();
+}
+function label(txt, x, y) {
+  ctx.font = '600 15px -apple-system, "PingFang SC", sans-serif';
+  ctx.lineWidth = 4; ctx.strokeStyle = G.bg === 'white' ? '#fff' : '#000'; ctx.strokeText(txt, x, y);
+  ctx.fillStyle = G.mark; ctx.fillText(txt, x, y);
+}
+
+/* ---- 辅助：格子、构图线、矩形拖拽 ---- */
+function gridDims() {   // 按图片等分：长边分成 n 份，另一边按比例取整，格子近似正方形
+  const n = clamp(Math.round(G.gridN), 1, 40), w = S.img.w, h = S.img.h;
+  return w >= h ? { cols: n, rows: Math.max(1, Math.round(n * h / w)) } : { rows: n, cols: Math.max(1, Math.round(n * w / h)) };
+}
+function colName(i) { let s = ''; i++; while (i > 0) { const m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; }
+function compPath(x0, y0, w, h) {
+  const f = G.comp, L = (a, b, c, d) => { ctx.moveTo(a, b); ctx.lineTo(c, d); };
+  const V = t => L(x0 + w * t, y0, x0 + w * t, y0 + h), H = t => L(x0, y0 + h * t, x0 + w, y0 + h * t);
+  if (f === 'third') { V(1 / 3); V(2 / 3); H(1 / 3); H(2 / 3); }
+  else if (f === 'golden') { V(.382); V(.618); H(.382); H(.618); }
+  else if (f === 'diag') { L(x0, y0, x0 + w, y0 + h); L(x0 + w, y0, x0, y0 + h); }
+  else if (f === 'cross') { L(x0, y0, x0 + w, y0 + h); L(x0 + w, y0, x0, y0 + h); V(.5); H(.5); }
+}
+function hitRect(r, px, py, t) {   // 命中矩形的哪个部位：四角、四边、内部
+  const L = Math.abs(px - r.x) <= t, R = Math.abs(px - (r.x + r.w)) <= t, T = Math.abs(py - r.y) <= t, B = Math.abs(py - (r.y + r.h)) <= t;
+  const inX = px > r.x - t && px < r.x + r.w + t, inY = py > r.y - t && py < r.y + r.h + t;
+  if (T && L) return 'nw'; if (T && R) return 'ne'; if (B && L) return 'sw'; if (B && R) return 'se';
+  if (T && inX) return 'n'; if (B && inX) return 's'; if (L && inY) return 'w'; if (R && inY) return 'e';
+  if (px > r.x && px < r.x + r.w && py > r.y && py < r.y + r.h) return 'move';
+  return null;
+}
+function dragRect(r0, mode, dx, dy, W, H, minS) {
+  let x0 = r0.x, y0 = r0.y, x1 = r0.x + r0.w, y1 = r0.y + r0.h;
+  if (mode === 'move') return { x: clamp(x0 + dx, 0, W - r0.w), y: clamp(y0 + dy, 0, H - r0.h), w: r0.w, h: r0.h };
+  if (mode.includes('w')) x0 = clamp(x0 + dx, 0, x1 - minS);
+  if (mode.includes('e')) x1 = clamp(x1 + dx, x0 + minS, W);
+  if (mode.includes('n')) y0 = clamp(y0 + dy, 0, y1 - minS);
+  if (mode.includes('s')) y1 = clamp(y1 + dy, y0 + minS, H);
+  return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+}
+
+function draw() {
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  ctx.fillStyle = G.bg === 'white' ? '#fff' : '#000';
+  ctx.fillRect(0, 0, VW, VH);
+  const v = S.img && S.proc ? effView() : null;
+  if (v) {
+    ctx.save();
+    ctx.translate(v.cx, v.cy);
+    if (S.view.flip) ctx.scale(-1, 1);
+    ctx.rotate(S.view.rot * Math.PI / 180);
+    ctx.scale(v.scale, v.scale);
+    ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = interacting ? 'low' : 'high';
+    ctx.drawImage(S.proc, -S.img.w / 2, -S.img.h / 2, S.img.w, S.img.h);
+    const gd = G.grid && G.gridType === 'img' ? gridDims() : null;
+    if (gd) {
+      const w = S.img.w, h = S.img.h;
+      ctx.strokeStyle = G.mark; ctx.globalAlpha = .55; ctx.lineWidth = 1.2 / v.scale; ctx.beginPath();
+      for (let i = 0; i <= gd.cols; i++) { const x = -w / 2 + w * i / gd.cols; ctx.moveTo(x, -h / 2); ctx.lineTo(x, h / 2); }
+      for (let j = 0; j <= gd.rows; j++) { const y = -h / 2 + h * j / gd.rows; ctx.moveTo(-w / 2, y); ctx.lineTo(w / 2, y); }
+      ctx.stroke(); ctx.globalAlpha = 1;
+    }
+    if (G.comp !== 'none' && !G.paperOn) {
+      ctx.strokeStyle = G.mark; ctx.globalAlpha = .8; ctx.lineWidth = 1.8 / v.scale; ctx.beginPath();
+      compPath(-S.img.w / 2, -S.img.h / 2, S.img.w, S.img.h); ctx.stroke(); ctx.globalAlpha = 1;
+    }
+    ctx.restore();
+    // 格子标注 A1、B2…
+    if (gd && G.gridLabel) {
+      const cw = S.img.w / gd.cols, ch = S.img.h / gd.rows;
+      if (Math.min(cw, ch) * v.scale >= 34) {
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        for (let r = 0; r < gd.rows; r++) for (let c = 0; c < gd.cols; c++) {
+          const q = i2s(-S.img.w / 2 + cw * (c + .5), -S.img.h / 2 + ch * (r + .5), v);
+          label(colName(c) + (r + 1), q[0], q[1]);
+        }
+        ctx.textAlign = 'start'; ctx.textBaseline = 'alphabetic';
+      }
+    }
+    // 聚光灯：区域外变淡或隐藏
+    if (G.spotOn || spotEdit) {
+      const r = spotRect();
+      ctx.save();
+      ctx.fillStyle = G.bg === 'white' ? '#fff' : '#000';
+      ctx.globalAlpha = spotEdit ? .72 : (G.spotMode === 'hide' ? 1 : .86);
+      ctx.beginPath(); ctx.rect(0, 0, VW, VH); ctx.rect(r.x, r.y, r.w, r.h); ctx.fill('evenodd');
+      ctx.restore();
+    }
+  }
+
+  ctx.strokeStyle = G.mark; ctx.fillStyle = G.mark; ctx.lineCap = 'butt';
+  const p = ppmm();
+
+  // 物理网格
+  if (G.grid && G.gridType === 'phys') {
+    const step = Math.max(2, G.gridMm) * p;
+    ctx.globalAlpha = .4; ctx.lineWidth = 1; ctx.beginPath();
+    const cx = VW / 2, cy = VH / 2;
+    for (let x = cx - Math.floor(cx / step) * step; x <= VW; x += step) { ctx.moveTo(x, 0); ctx.lineTo(x, VH); }
+    for (let y = cy - Math.floor(cy / step) * step; y <= VH; y += step) { ctx.moveTo(0, y); ctx.lineTo(VW, y); }
+    ctx.stroke(); ctx.globalAlpha = 1;
+  }
+  // 纸张框
+  if (G.paperOn) {
+    const [pw, ph] = paperMm(), w = pw * p, h = ph * p;
+    ctx.lineWidth = 2; ctx.setLineDash([10, 7]); ctx.strokeRect(VW / 2 - w / 2, VH / 2 - h / 2, w, h); ctx.setLineDash([]);
+    if (G.comp !== 'none') {
+      ctx.globalAlpha = .8; ctx.lineWidth = 1.8; ctx.beginPath(); compPath(VW / 2 - w / 2, VH / 2 - h / 2, w, h); ctx.stroke(); ctx.globalAlpha = 1;
+    }
+  }
+  // 中心十字线
+  if (G.center) {
+    ctx.globalAlpha = .7; ctx.lineWidth = 1; ctx.beginPath();
+    ctx.moveTo(VW / 2, 0); ctx.lineTo(VW / 2, VH); ctx.moveTo(0, VH / 2); ctx.lineTo(VW, VH / 2); ctx.stroke(); ctx.globalAlpha = 1;
+  }
+  // 四角十字
+  if (G.corners && !S.tile.on) {
+    let pts;
+    if (G.paperOn) {
+      const [pw, ph] = paperMm(), w = pw * p / 2, h = ph * p / 2;
+      pts = [[VW / 2 - w, VH / 2 - h], [VW / 2 + w, VH / 2 - h], [VW / 2 - w, VH / 2 + h], [VW / 2 + w, VH / 2 + h]];
+    } else if (v) {
+      const w = S.img.w / 2, h = S.img.h / 2;
+      pts = [i2s(-w, -h, v), i2s(w, -h, v), i2s(-w, h, v), i2s(w, h, v)];
+    } else pts = [];
+    pts.forEach(q => cross(q[0], q[1], 16, 2));
+  }
+  // 分块十字阵列
+  if (S.tile.on && v && v.t) {
+    const t = v.t, ox = v.ox, oy = v.oy;
+    const xs = new Set(), ys = new Set();
+    for (let c = 0; c < t.cols; c++) { xs.add(Math.round(c * t.stepX)); xs.add(Math.round(c * t.stepX + t.winW)); }
+    for (let r = 0; r < t.rows; r++) { ys.add(Math.round(r * t.stepY)); ys.add(Math.round(r * t.stepY + t.winH)); }
+    const curX = [Math.round(S.tile.c * t.stepX), Math.round(S.tile.c * t.stepX + t.winW)];
+    const curY = [Math.round(S.tile.r * t.stepY), Math.round(S.tile.r * t.stepY + t.winH)];
+    xs.forEach(x => ys.forEach(y => {
+      const sx = ox + x, sy = oy + y;
+      if (sx < -30 || sy < -30 || sx > VW + 30 || sy > VH + 30) return;
+      const cur = curX.includes(x) && curY.includes(y);
+      cross(sx, sy, cur ? 18 : 11, cur ? 2.5 : 1.3);
+    }));
+    ctx.globalAlpha = .6; ctx.lineWidth = 1; ctx.setLineDash([6, 6]);
+    ctx.strokeRect(t.m + S.tile.dx, t.m + S.tile.dy, t.winW, t.winH); ctx.setLineDash([]); ctx.globalAlpha = 1;
+    label(`块 ${S.tile.r + 1}-${S.tile.c + 1}（共 ${t.rows}×${t.cols}）`, t.m + 24 + S.tile.dx, t.m + 40 + S.tile.dy);
+  }
+  // 聚光灯编辑手柄
+  if (spotEdit) {
+    const r = spotRect();
+    ctx.strokeStyle = '#1d6fe8'; ctx.lineWidth = 3; ctx.strokeRect(r.x, r.y, r.w, r.h);
+    ctx.fillStyle = '#fff';
+    [[r.x, r.y], [r.x + r.w / 2, r.y], [r.x + r.w, r.y], [r.x, r.y + r.h / 2], [r.x + r.w, r.y + r.h / 2], [r.x, r.y + r.h], [r.x + r.w / 2, r.y + r.h], [r.x + r.w, r.y + r.h]]
+      .forEach(q => { ctx.fillRect(q[0] - 9, q[1] - 9, 18, 18); ctx.strokeRect(q[0] - 9, q[1] - 9, 18, 18); });
+  }
+  // 取色标记
+  if (pickMode) {
+    picks.forEach((p, i) => {
+      ctx.beginPath(); ctx.arc(p.x, p.y, 11, 0, Math.PI * 2); ctx.lineWidth = 3; ctx.strokeStyle = '#fff'; ctx.stroke();
+      ctx.lineWidth = 1.5; ctx.strokeStyle = '#000'; ctx.stroke();
+      ctx.fillStyle = '#000'; ctx.font = '700 11px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(String(i + 1), p.x, p.y + .5); ctx.textAlign = 'start'; ctx.textBaseline = 'alphabetic';
+    });
+  }
+  if (!interacting) refreshInfo();
+}
+
+/* ====================================================================
+   图片处理：灰度 / 黑白 / 线稿
+==================================================================== */
+function boxBlur(a, w, h, r) {
+  const t = new Float32Array(a.length), o = new Float32Array(a.length), div = 2 * r + 1;
+  for (let y = 0; y < h; y++) {
+    const row = y * w; let sum = 0;
+    for (let x = -r; x <= r; x++) sum += a[row + clamp(x, 0, w - 1)];
+    for (let x = 0; x < w; x++) {
+      t[row + x] = sum / div;
+      sum += a[row + Math.min(w - 1, x + r + 1)] - a[row + Math.max(0, x - r)];
+    }
+  }
+  for (let x = 0; x < w; x++) {
+    let sum = 0;
+    for (let y = -r; y <= r; y++) sum += t[clamp(y, 0, h - 1) * w + x];
+    for (let y = 0; y < h; y++) {
+      o[y * w + x] = sum / div;
+      sum += t[Math.min(h - 1, y + r + 1) * w + x] - t[Math.max(0, y - r) * w + x];
+    }
+  }
+  return o;
+}
+function slideMax(src, dst, off, stride, len, r, q) {
+  let head = 0, tail = 0, next = 0;
+  for (let i = 0; i < len; i++) {
+    const hi = Math.min(len - 1, i + r);
+    while (next <= hi) {
+      const v = src[off + next * stride];
+      while (tail > head && src[off + q[tail - 1] * stride] <= v) tail--;
+      q[tail++] = next++;
+    }
+    const lo = i - r;
+    while (q[head] < lo) head++;
+    dst[off + i * stride] = src[off + q[head] * stride];
+  }
+}
+function dilate(m, w, h, r) {
+  if (r <= 0) return m;
+  const t = new Uint8Array(m.length), o = new Uint8Array(m.length), q = new Int32Array(Math.max(w, h) + 2);
+  for (let y = 0; y < h; y++) slideMax(m, t, y * w, 1, w, r, q);
+  for (let x = 0; x < w; x++) slideMax(t, o, x, w, h, r, q);
+  return o;
+}
+
+// 连通域过滤：去掉「长度」过短的碎线和小点（长度＝连通块外接框的对角线）；
+// detail<100 时再按「最大连通线」的比例，只保留重要的大轮廓
+function filterComponents(mask, w, h, minFixed, detail) {
+  const n = w * h, list = new Int32Array(n), vis = new Uint8Array(n), starts = [], sizes = [], exts = [];
+  let tail = 0;
+  for (let s = 0; s < n; s++) {
+    if (mask[s] < 96 || vis[s]) continue;
+    const start = tail; list[tail++] = s; vis[s] = 1; let head = start;
+    let minX = w, maxX = 0, minY = h, maxY = 0;
+    while (head < tail) {
+      const p = list[head++], x = p % w, y = (p - x) / w;
+      if (x < minX) minX = x; if (x > maxX) maxX = x; if (y < minY) minY = y; if (y > maxY) maxY = y;
+      for (let dy = -1; dy <= 1; dy++) {
+        const ny = y + dy; if (ny < 0 || ny >= h) continue;
+        for (let dx = -1; dx <= 1; dx++) {
+          const nx = x + dx; if (nx < 0 || nx >= w) continue;
+          const q = ny * w + nx;
+          if (!vis[q] && mask[q] >= 96) { vis[q] = 1; list[tail++] = q; }
+        }
+      }
+    }
+    starts.push(start); sizes.push(tail - start); exts.push(Math.hypot(maxX - minX + 1, maxY - minY + 1));
+  }
+  let maxExt = 0; for (let i = 0; i < exts.length; i++) if (exts[i] > maxExt) maxExt = exts[i];
+  const minLen = Math.max(minFixed, detail < 100 ? Math.pow(1 - detail / 100, 1.5) * maxExt * 0.6 : 0);
+  const out = new Uint8Array(n);
+  for (let i = 0; i < sizes.length; i++) {
+    if (exts[i] < minLen) continue;
+    for (let k = starts[i], e = starts[i] + sizes[i]; k < e; k++) out[list[k]] = 255;
+  }
+  return out;
+}
+
+function buildProc(D) {
+  const f = S.filter, sw = S.src.width, sh = S.src.height;
+  if (f.mode === 'orig' && f.bright === 0 && f.contrast === 1 && !f.invert) return S.src;
+  const k = Math.min(1, D / Math.max(sw, sh));
+  const w = Math.max(1, Math.round(sw * k)), h = Math.max(1, Math.round(sh * k));
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const x = c.getContext('2d', { willReadFrequently: true });
+  x.imageSmoothingQuality = 'high'; x.drawImage(S.src, 0, 0, w, h);
+  const id = x.getImageData(0, 0, w, h), d = id.data, n = w * h;
+  const C = f.contrast, B = f.bright, inv = f.invert;
+  const adj = v => { v = (v - 128) * C + 128 + B; return v < 0 ? 0 : v > 255 ? 255 : v; };
+
+  if (f.mode === 'orig') {
+    for (let j = 0; j < d.length; j += 4) {
+      let r = adj(d[j]), g = adj(d[j + 1]), b = adj(d[j + 2]);
+      if (inv) { r = 255 - r; g = 255 - g; b = 255 - b; }
+      d[j] = r; d[j + 1] = g; d[j + 2] = b;
+    }
+    x.putImageData(id, 0, 0); return c;
+  }
+
+  let g = new Float32Array(n);
+  for (let i = 0, j = 0; i < n; i++, j += 4) g[i] = .299 * d[j] + .587 * d[j + 1] + .114 * d[j + 2];
+  const maxd = Math.max(w, h);
+  const br = f.mode === 'gray' ? 0 : Math.round(f.denoise * maxd / 1000);
+  if (br > 0) g = boxBlur(g, w, h, br);
+
+  const out = new Uint8Array(n);
+  if (f.mode === 'gray') {
+    for (let i = 0; i < n; i++) out[i] = adj(g[i]);
+  } else if (f.mode === 'tone') {
+    const N = Math.max(2, Math.round(f.levels));
+    for (let i = 0; i < n; i++) {
+      const lv = Math.min(N - 1, Math.floor(adj(g[i]) / 256 * N));
+      out[i] = Math.round(lv * 255 / (N - 1));
+    }
+  } else if (f.mode === 'bw') {
+    const T = f.thresh;
+    for (let i = 0; i < n; i++) out[i] = adj(g[i]) >= T ? 255 : 0;
+  } else {  // line
+    const T = 80 * Math.pow(4 / 80, f.sens / 100);   // 灵敏度 0→80, 100→4
+    let mask = new Uint8Array(n);
+    const norm = br > 0 ? (2 * br + 1) / 2 : 1;   // 去噪会把边缘拉宽，按宽度折算回「边缘台阶高度」，让灵敏度不受去噪影响
+    for (let y = 1; y < h - 1; y++) {
+      for (let xx = 1; xx < w - 1; xx++) {
+        const i = y * w + xx;
+        const a = g[i - w - 1], b = g[i - w], cc = g[i - w + 1], dd = g[i - 1], ee = g[i + 1], ff = g[i + w - 1], gg = g[i + w], hh = g[i + w + 1];
+        const gx = (cc + 2 * ee + hh) - (a + 2 * dd + ff), gy = (ff + 2 * gg + hh) - (a + 2 * b + cc);
+        const m = Math.sqrt(gx * gx + gy * gy) * 0.25 * norm;
+        const t = (m - T) / T;
+        mask[i] = t <= 0 ? 0 : t >= 1 ? 255 : (t * 255) | 0;
+      }
+    }
+    if (f.despeckle > 0 || f.detail < 100) mask = filterComponents(mask, w, h, f.despeckle / 100 * 0.1 * maxd, f.detail);
+    mask = dilate(mask, w, h, Math.round(f.thick * maxd / 1100));
+    for (let i = 0; i < n; i++) out[i] = adj(255 - mask[i]);
+  }
+  for (let i = 0, j = 0; i < n; i++, j += 4) {
+    const o = inv ? 255 - out[i] : out[i];
+    d[j] = d[j + 1] = d[j + 2] = o; d[j + 3] = 255;
+  }
+  x.putImageData(id, 0, 0);
+  return c;
+}
+
+let procTimer = 0;
+function refilter(now) {
+  if (!S.src) return;
+  clearTimeout(procTimer);
+  const big = Math.max(S.src.width, S.src.height) > PREVIEW_D;
+  S.proc = buildProc(big ? PREVIEW_D : FINAL_D);
+  requestDraw();
+  if (big && S.proc !== S.src) {
+    procTimer = setTimeout(() => { S.proc = buildProc(FINAL_D); requestDraw(); }, now ? 0 : 350);
+  } else if (big) { S.proc = S.src; }
+}
+
+/* ====================================================================
+   载入图片
+==================================================================== */
+const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+let recent = [];   // [{id,name,thumb,time}]
+
+function decodeBlob(blob) {
+  return new Promise((res, rej) => {
+    const url = URL.createObjectURL(blob), im = new Image();
+    im.onload = () => { URL.revokeObjectURL(url); res(im); };
+    im.onerror = () => { URL.revokeObjectURL(url); rej(new Error('decode')); };
+    im.src = url;
+  });
+}
+async function openBlob(blob, name, id, state) {
+  let im;
+  try { im = await decodeBlob(blob); }
+  catch (e) { toast('这张图片无法打开，请换 JPG / PNG 试试'); return false; }
+  const k = Math.min(1, MAX_SRC / Math.max(im.naturalWidth, im.naturalHeight));
+  const w = Math.max(1, Math.round(im.naturalWidth * k)), h = Math.max(1, Math.round(im.naturalHeight * k));
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, w, h); x.imageSmoothingQuality = 'high'; x.drawImage(im, 0, 0, w, h);
+
+  const isNew = !id; id = id || newId();
+  S.full = c; S.crop = (state && state.crop) || null; S.img = { id, name: name || '图片', w, h };
+  applyCrop();
+  if (isNew) {
+    const t = document.createElement('canvas'), tk = 140 / Math.max(w, h);
+    t.width = Math.round(w * tk); t.height = Math.round(h * tk);
+    const tx = t.getContext('2d'); tx.fillStyle = '#fff'; tx.fillRect(0, 0, t.width, t.height); tx.drawImage(c, 0, 0, t.width, t.height);
+    await DB.set('blobs', id, blob);
+    recent = recent.filter(r => r.id !== id);
+    recent.unshift({ id, name: S.img.name, thumb: t.toDataURL('image/jpeg', .7), time: Date.now() });
+    while (recent.length > 8) { const old = recent.pop(); DB.del('blobs', old.id); DB.del('kv', 'state:' + old.id); }
+    DB.set('kv', 'recent', recent);
+  }
+  S.filter = Object.assign(defFilter(), state && state.filter);
+  S.tile = Object.assign({ on: false, r: 0, c: 0, dx: 0, dy: 0, overlap: 15, margin: 10 }, state && state.tile);
+  S.realMm = state && state.realMm || null;
+  if (state && state.view) { S.view = Object.assign({ cx: VW / 2, cy: VH / 2, scale: 1, rot: 0, flip: false }, state.view); }
+  else { S.view = { cx: VW / 2, cy: VH / 2, scale: 1, rot: 0, flip: false }; S.tile.on = false; fit(true); }
+  DB.set('kv', 'last', id);
+  $('#empty').hidden = true;
+  syncUI(); refilter(true); renderRecent(); requestWake(); saveStateSoon();
+  return true;
+}
+async function openFile(file) {
+  if (!file) return;
+  const ok = await openBlob(file, (file.name || '图片').replace(/\.[^.]+$/, ''));
+  if (ok) { closeSheet(); toast('已导入。可以到「滤镜」把它转成线稿'); }
+}
+let saveT = 0;
+function saveStateSoon() {
+  clearTimeout(saveT);
+  saveT = setTimeout(() => {
+    if (!S.img) return;
+    DB.set('kv', 'state:' + S.img.id, JSON.parse(JSON.stringify({ view: S.view, filter: S.filter, tile: S.tile, realMm: S.realMm, crop: S.crop })));
+  }, 500);
+}
+function saveG() { DB.set('kv', 'settings', JSON.parse(JSON.stringify(G))); }
+
+/* ====================================================================
+   几何操作
+==================================================================== */
+function leaveTile() {
+  if (!S.tile.on) return;
+  const v = effView(); S.view.cx = v.cx; S.view.cy = v.cy; S.tile.on = false; $('#tgTile').checked = false;
+}
+function fit(silent) {
+  if (!S.img) return;
+  leaveTile();
+  const sw = Math.round(norm360(S.view.rot) / 90) % 2 === 1;
+  const bw = sw ? S.img.h : S.img.w, bh = sw ? S.img.w : S.img.h;
+  S.view.scale = Math.min(VW / bw, VH / bh) * 0.94; S.view.cx = VW / 2; S.view.cy = VH / 2; S.realMm = null;
+  afterChange(); if (!silent) toast('已适应屏幕');
+}
+function scaleAround(k, px, py) {
+  const v = S.view, ns = clamp(v.scale * k, 0.003, 80), kk = ns / v.scale;
+  v.cx = px + (v.cx - px) * kk; v.cy = py + (v.cy - py) * kk; v.scale = ns; S.realMm = null;
+}
+function rotateAround(deg, px, py) {
+  const v = S.view, r = deg * Math.PI / 180, dx = v.cx - px, dy = v.cy - py;
+  v.cx = px + dx * Math.cos(r) - dy * Math.sin(r); v.cy = py + dx * Math.sin(r) + dy * Math.cos(r);
+  v.rot = norm360(v.rot + (v.flip ? -deg : deg));
+}
+function rot90(dir) {
+  if (!S.img) return;
+  if (S.tile.on) { S.view.rot = norm360(Math.round(S.view.rot / 90) * 90 + (S.view.flip ? -dir : dir) * 90); S.tile.r = S.tile.c = 0; S.tile.dx = S.tile.dy = 0; }
+  else { const snap = Math.round(S.view.rot / 90) * 90 - S.view.rot; rotateAround(snap + dir * 90, VW / 2, VH / 2); S.view.rot = norm360(Math.round(S.view.rot / 90) * 90); }
+  afterChange();
+}
+function applyRealWidthMm(mm) {
+  const v = S.view, ns = (mm / 10 * G.pxPerCm) / S.img.w, kk = ns / v.scale;
+  if (S.tile.on) { v.scale = ns; S.tile.r = S.tile.c = 0; }
+  else { v.cx = VW / 2 + (v.cx - VW / 2) * kk; v.cy = VH / 2 + (v.cy - VH / 2) * kk; v.scale = ns; }
+  S.realMm = mm;
+}
+const physWmm = () => S.img.w * S.view.scale / ppmm();
+const physHmm = () => S.img.h * S.view.scale / ppmm();
+function afterChange() { requestDraw(); saveStateSoon(); refreshInfo(true); }
+
+/* ====================================================================
+   手势（仅解锁状态）
+==================================================================== */
+const ptrs = new Map();
+let gesturePrev = null;
+function snapshot() {
+  const a = Array.from(ptrs.values());
+  if (a.length === 1) return { n: 1, x: a[0].x, y: a[0].y };
+  if (a.length >= 2) {
+    const [p, q] = a; const mx = (p.x + q.x) / 2, my = (p.y + q.y) / 2;
+    return { n: 2, x: mx, y: my, d: Math.hypot(q.x - p.x, q.y - p.y) || 1, a: Math.atan2(q.y - p.y, q.x - p.x) };
+  }
+  return null;
+}
+stage.addEventListener('pointerdown', e => {
+  if (S.locked || !S.img) return;
+  if (spotEdit) { spotDown(e); return; }
+  if (pickMode) { e.preventDefault(); pickAt(e.clientX, e.clientY); return; }
+  e.preventDefault();
+  try { stage.setPointerCapture(e.pointerId); } catch (_) {}
+  ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  interacting = true; gesturePrev = snapshot();
+});
+stage.addEventListener('pointermove', e => {
+  if (spotEdit) { spotMove(e); return; }
+  if (!ptrs.has(e.pointerId) || S.locked) return;
+  e.preventDefault();
+  ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  const cur = snapshot(), prev = gesturePrev;
+  if (!cur || !prev) return;
+  if (cur.n === prev.n) {
+    if (S.tile.on) {
+      if (cur.n === 1) { S.tile.dx += cur.x - prev.x; S.tile.dy += cur.y - prev.y; }
+    } else if (cur.n === 1) {
+      S.view.cx += cur.x - prev.x; S.view.cy += cur.y - prev.y;
+    } else {
+      const k = cur.d / prev.d, dth = cur.a - prev.a;
+      const v = S.view;
+      // 先把图像中心相对旧中点做缩放+旋转，再平移到新中点
+      let dx = (v.cx - prev.x) * k, dy = (v.cy - prev.y) * k;
+      const c = Math.cos(dth), s = Math.sin(dth);
+      v.cx = cur.x + dx * c - dy * s; v.cy = cur.y + dx * s + dy * c;
+      v.scale = clamp(v.scale * k, 0.003, 80);
+      v.rot = norm360(v.rot + (v.flip ? -dth : dth) * 180 / Math.PI);
+      S.realMm = null;
+    }
+    requestDraw();
+  }
+  gesturePrev = cur;
+});
+function endPtr(e) {
+  if (spotEdit) { spotUp(e); return; }
+  if (!ptrs.has(e.pointerId)) return;
+  ptrs.delete(e.pointerId); gesturePrev = snapshot();
+  if (!ptrs.size) { interacting = false; requestDraw(); saveStateSoon(); }
+}
+stage.addEventListener('pointerup', endPtr);
+stage.addEventListener('pointercancel', endPtr);
+stage.addEventListener('wheel', e => {   // 电脑上方便测试
+  if (S.locked || !S.img || S.tile.on) return; e.preventDefault();
+  scaleAround(Math.exp(-e.deltaY * 0.0015), e.clientX, e.clientY); requestDraw(); saveStateSoon();
+}, { passive: false });
+
+/* ====================================================================
+   屏蔽系统默认手势
+==================================================================== */
+['gesturestart', 'gesturechange', 'gestureend'].forEach(t => document.addEventListener(t, e => e.preventDefault(), { passive: false }));
+document.addEventListener('dblclick', e => e.preventDefault());
+document.addEventListener('contextmenu', e => { if (!e.target || e.target.id !== 'exImg') e.preventDefault(); });
+document.addEventListener('selectstart', e => { if (!e.target.closest || !e.target.closest('input')) e.preventDefault(); });
+document.addEventListener('touchmove', e => {
+  if (S.locked) { e.preventDefault(); return; }
+  const t = e.target;
+  if (t.closest && (t.closest('.sheet-body') || t.closest('#calib') || t.closest('#dock') || t.closest('#export'))) return;
+  e.preventDefault();
+}, { passive: false });
+document.addEventListener('dragover', e => e.preventDefault());
+document.addEventListener('drop', e => {
+  e.preventDefault(); const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+  if (f && f.type.startsWith('image/')) openFile(f);
+});
+document.addEventListener('paste', e => {
+  const items = e.clipboardData && e.clipboardData.files;
+  if (items && items[0] && items[0].type.startsWith('image/')) { e.preventDefault(); openFile(items[0]); }
+});
+
+/* ====================================================================
+   锁定 / 解锁
+==================================================================== */
+const shield = $('#shield'), ub = $('#unlockBtn'), ring = $('#ring');
+let holdT = null, holdKind = '';
+function startHold(x, y, kind) {
+  cancelHold(); holdKind = kind;
+  ring.style.left = x + 'px'; ring.style.top = y + 'px'; ring.hidden = false;
+  ring.classList.remove('go'); void ring.offsetWidth; ring.classList.add('go');
+  holdT = setTimeout(() => { cancelHold(); setLocked(false); try { navigator.vibrate && navigator.vibrate(30); } catch (_) {} }, HOLD_MS);
+}
+function cancelHold() { clearTimeout(holdT); holdT = null; holdKind = ''; ring.classList.remove('go'); ring.hidden = true; }
+
+function setLocked(v) {
+  if (v && !S.img) { toast('请先导入一张图片'); return; }
+  S.locked = v; document.body.classList.toggle('locked', v);
+  ptrs.clear(); interacting = false;
+  if (v) {
+    closeSheet(); endSpotEdit(); endPick(); if (document.activeElement) document.activeElement.blur();
+    requestWake();
+    const how = G.unlock === 'three' ? '三指同时按住屏幕 2 秒' : G.unlock === 'both' ? '长按角落小圆标，或三指按住屏幕，保持 2 秒' : '长按角落的小圆标 2 秒';
+    toast('已锁定。解锁：' + how, 3600);
+  } else { toast('已解锁'); maybeHeatToast(); }
+  ub.hidden = false;
+  requestDraw();
+}
+$('#bLock').addEventListener('click', () => setLocked(true));
+ub.addEventListener('pointerdown', e => {
+  e.preventDefault();
+  if (!S.locked || G.unlock === 'three') return;
+  const r = ub.getBoundingClientRect(); startHold(r.left + r.width / 2, r.top + r.height / 2, 'corner');
+  try { ub.setPointerCapture(e.pointerId); } catch (_) {}
+});
+ub.addEventListener('pointermove', e => {
+  if (holdKind !== 'corner') return;
+  const r = ub.getBoundingClientRect();
+  if (Math.hypot(e.clientX - (r.left + r.width / 2), e.clientY - (r.top + r.height / 2)) > 70) cancelHold();
+});
+['pointerup', 'pointercancel', 'lostpointercapture'].forEach(t => ub.addEventListener(t, () => { if (holdKind === 'corner') cancelHold(); }));
+ub.addEventListener('touchstart', e => e.preventDefault(), { passive: false });
+
+function threeCheck(e) {
+  e.preventDefault();
+  if (!S.locked || G.unlock === 'corner') return;
+  if (e.touches.length >= 3) {
+    if (holdKind !== 'three') {
+      let x = 0, y = 0; for (let i = 0; i < e.touches.length; i++) { x += e.touches[i].clientX; y += e.touches[i].clientY; }
+      startHold(x / e.touches.length, y / e.touches.length, 'three');
+    }
+  } else if (holdKind === 'three') cancelHold();
+}
+shield.addEventListener('touchstart', threeCheck, { passive: false });
+shield.addEventListener('touchend', threeCheck, { passive: false });
+shield.addEventListener('touchcancel', threeCheck, { passive: false });
+shield.addEventListener('touchmove', e => e.preventDefault(), { passive: false });
+['pointerdown', 'pointermove', 'pointerup', 'click'].forEach(t => shield.addEventListener(t, e => e.preventDefault()));
+
+/* ====================================================================
+   常亮 + 发热提醒
+==================================================================== */
+let wl = null, wakeMsg = '';
+async function requestWake() {
+  try {
+    if (!('wakeLock' in navigator)) { wakeMsg = '当前浏览器不支持自动保持常亮。请到「设置 → 显示与亮度 → 自动锁定」改成「永不」。'; updateWake(); return; }
+    if (wl) return;
+    wl = await navigator.wakeLock.request('screen');
+    wl.addEventListener('release', () => { wl = null; updateWake(); });
+    wakeMsg = '已启用：描图时屏幕不会自动熄灭。'; updateWake();
+  } catch (e) {
+    wl = null; wakeMsg = '无法自动保持常亮（' + (e && e.name || '未知原因') + '）。请到「设置 → 显示与亮度 → 自动锁定」改成「永不」。'; updateWake();
+  }
+}
+function updateWake() { const el = $('#wakeInfo'); if (el) el.textContent = wakeMsg + (wl ? '' : ' 同时请手动把亮度调到最高。'); }
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && S.img) { wl = null; requestWake(); } });
+
+let litSec = 0, heatDue = false;
+setInterval(() => {
+  if (document.visibilityState !== 'visible' || !S.img) return;
+  litSec++; if (litSec >= 1800) { heatDue = true; litSec = 0; }
+  if (heatDue && !S.locked) maybeHeatToast();
+}, 1000);
+function maybeHeatToast() {
+  if (!heatDue || S.locked) return; heatDue = false;
+  toast('已连续点亮屏幕约 30 分钟，iPad 可能发热。建议休息一下，或避免边充电边满亮度使用。', 6000);
+}
+
+/* ====================================================================
+   提示
+==================================================================== */
+const toastEl = $('#toast'); let toastT = 0;
+function toast(msg, ms = 2600) {
+  toastEl.textContent = msg; toastEl.classList.add('show');
+  clearTimeout(toastT); toastT = setTimeout(() => toastEl.classList.remove('show'), ms);
+}
+
+/* ====================================================================
+   面板
+==================================================================== */
+const TITLES = { import: '导入图片', place: '摆放', filter: '滤镜 · 让线条透过纸更清楚', size: '尺寸与纸张', guide: '对位辅助', tile: '分块描图', settings: '设置与帮助' };
+let curPanel = null;
+function openSheet(name) {
+  if (curPanel === name) { closeSheet(); return; }
+  curPanel = name;
+  $$('.sheet-body > section').forEach(s => s.hidden = s.id !== 'p-' + name);
+  $('#sheetTitle').textContent = TITLES[name];
+  $('#sheet').classList.remove('closed');
+  $$('.dbtn[data-panel]').forEach(b => b.classList.toggle('on', b.dataset.panel === name));
+  $('.sheet-body').scrollTop = 0;
+  syncUI(); refreshInfo(true);
+}
+function closeSheet() {
+  curPanel = null; $('#sheet').classList.add('closed'); $$('.dbtn[data-panel]').forEach(b => b.classList.remove('on'));
+}
+$$('.dbtn[data-panel]').forEach(b => b.addEventListener('click', () => openSheet(b.dataset.panel)));
+$('#sheetClose').addEventListener('click', closeSheet);
+$('#bFold').addEventListener('click', () => {
+  G.folded = !G.folded; applyFold(); if (G.folded) closeSheet(); saveG();
+});
+function applyFold() {
+  $('#dock').classList.toggle('collapsed', G.folded);
+  $('#bFold .ic').textContent = G.folded ? '⌃' : '⌄'; $('#bFold span:last-child').textContent = G.folded ? '展开' : '收起';
+}
+
+// 分段按钮
+function bindSeg(id, onPick) {
+  $(id).addEventListener('click', e => {
+    const b = e.target.closest('button[data-v]'); if (!b) return; onPick(b.dataset.v);
+    setSeg(id, b.dataset.v);
+  });
+}
+function setSeg(id, v) { $$(id + ' button').forEach(b => b.classList.toggle('on', b.dataset.v === String(v))); }
+// 长按连续触发
+function holdRepeat(btn, fn) {
+  let t = null, iv = null;
+  const stop = () => { clearTimeout(t); clearInterval(iv); t = iv = null; };
+  btn.addEventListener('pointerdown', e => { e.preventDefault(); fn(); t = setTimeout(() => { iv = setInterval(fn, 70); }, 420); });
+  ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => btn.addEventListener(ev, stop));
+}
+
+/* --- 导入 --- */
+$('#file').addEventListener('change', e => { openFile(e.target.files[0]); e.target.value = ''; });
+$('#file2').addEventListener('change', e => { openFile(e.target.files[0]); e.target.value = ''; });
+$('#bPaste').addEventListener('click', async () => {
+  try {
+    const items = await navigator.clipboard.read();
+    for (const it of items) {
+      const type = it.types.find(t => t.startsWith('image/'));
+      if (type) { openFile(new File([await it.getType(type)], '粘贴的图片', { type })); return; }
+    }
+    toast('剪贴板里没有图片');
+  } catch (e) { toast('无法读取剪贴板。请在别处复制图片后重试，或用「选择图片」'); }
+});
+function renderRecent() {
+  const box = $('#recent'); box.innerHTML = '';
+  recent.forEach(r => {
+    const d = document.createElement('div'); d.className = 'th' + (S.img && S.img.id === r.id ? ' cur' : ''); d.title = r.name;
+    d.innerHTML = '<img alt=""><button class="x" aria-label="删除">✕</button>'; d.firstChild.src = r.thumb;
+    d.addEventListener('click', async e => {
+      if (e.target.closest('.x')) {
+        recent = recent.filter(x => x.id !== r.id); DB.del('blobs', r.id); DB.del('kv', 'state:' + r.id); DB.set('kv', 'recent', recent); renderRecent(); return;
+      }
+      const blob = await DB.get('blobs', r.id), st = await DB.get('kv', 'state:' + r.id);
+      if (!blob) { toast('这张图片已不在本地'); return; }
+      if (await openBlob(blob, r.name, r.id, st)) { closeSheet(); toast('已打开：' + r.name); }
+    });
+    box.appendChild(d);
+  });
+  $('#recentEmpty').hidden = recent.length > 0;
+}
+
+/* --- 摆放 --- */
+$('#bFit').addEventListener('click', () => fit());
+$('#bRotL').addEventListener('click', () => rot90(-1));
+$('#bRotR').addEventListener('click', () => rot90(1));
+$('#bFlip').addEventListener('click', () => {
+  if (!S.img) return; S.view.flip = !S.view.flip;
+  if (S.tile.on) { S.tile.r = S.tile.c = 0; S.tile.dx = S.tile.dy = 0; }
+  afterChange();
+});
+bindSeg('#stepSeg', v => { G.step = +v; saveG(); });
+$$('.pad [data-dir]').forEach(b => holdRepeat(b, () => {
+  if (!S.img) return;
+  const d = G.step * ppmm(), dx = b.dataset.dir === 'l' ? -d : b.dataset.dir === 'r' ? d : 0, dy = b.dataset.dir === 'u' ? -d : b.dataset.dir === 'd' ? d : 0;
+  if (S.tile.on) { S.tile.dx += dx; S.tile.dy += dy; } else { S.view.cx += dx; S.view.cy += dy; }
+  afterChange();
+}));
+$$('[data-rot]').forEach(b => holdRepeat(b, () => {
+  if (!S.img) return;
+  if (S.tile.on) { toast('分块模式下不能旋转，请先关闭分块'); return; }
+  rotateAround(+b.dataset.rot, VW / 2, VH / 2); afterChange();
+}));
+$('#bRotReset').addEventListener('click', () => {
+  if (!S.img || S.tile.on) return;
+  rotateAround(Math.round(S.view.rot / 90) * 90 - S.view.rot, VW / 2, VH / 2); S.view.rot = norm360(Math.round(S.view.rot / 90) * 90); afterChange();
+});
+$$('[data-sc]').forEach(b => holdRepeat(b, () => {
+  if (!S.img) return;
+  if (S.tile.on) { toast('分块模式下不能缩放，请先关闭分块'); return; }
+  scaleAround(+b.dataset.sc, VW / 2, VH / 2); afterChange();
+}));
+
+/* --- 滤镜 --- */
+const MODE_NOTE = {
+  orig: '原图显示。适合先摆好位置。',
+  tone: '明暗简化：把画面压成几个明暗层次，适合描明暗关系、画素描。',
+  gray: '灰度显示。可以用亮度和对比度调整深浅。',
+  bw: '纯黑白。调「黑白阈值」直到轮廓清楚；背景尽量保持白色。',
+  line: '线稿：自动提取轮廓，黑线白底，透过纸最清楚。线太乱就降低灵敏度或调高去噪；线太细看不见就增加线条粗细。'
+};
+bindSeg('#modeSeg', v => { S.filter.mode = v; syncFilterUI(); refilter(); saveStateSoon(); });
+$$('.sl[data-k]').forEach(sl => {
+  const k = sl.dataset.k, inp = sl.querySelector('input'), b = sl.querySelector('b');
+  inp.addEventListener('input', () => {
+    S.filter[k] = +inp.value; b.textContent = valText(k, +inp.value);
+    if (k === 'thick' || k === 'contrast' || k === 'bright') { S.filter.paper = null; setSeg('#paperThickSeg', ''); }
+    refilter(); saveStateSoon();
+  });
+});
+function valText(k, v) {
+  if (k === 'contrast') return v.toFixed(2) + '×';
+  if (k === 'sens' || k === 'bright' || k === 'despeckle' || k === 'detail' || k === 'levels') return String(v);
+  if (k === 'thresh') return String(v);
+  return fmt(v, 1);
+}
+$('#tgInvert').addEventListener('change', e => { S.filter.invert = e.target.checked; refilter(); saveStateSoon(); });
+$('#bFilterReset').addEventListener('click', () => { const m = S.filter.mode; S.filter = defFilter(); S.filter.mode = m; syncFilterUI(); refilter(); saveStateSoon(); });
+function syncFilterUI() {
+  setSeg('#modeSeg', S.filter.mode); $('#modeNote').textContent = MODE_NOTE[S.filter.mode];
+  $$('.sl[data-k]').forEach(sl => {
+    const k = sl.dataset.k, inp = sl.querySelector('input');
+    sl.hidden = !sl.dataset.modes.split(' ').includes(S.filter.mode);
+    inp.value = S.filter[k]; sl.querySelector('b').textContent = valText(k, S.filter[k]);
+  });
+  $('#tgInvert').checked = S.filter.invert; setSeg('#paperThickSeg', S.filter.paper || '');
+}
+const PAPER_PRESET = { thin: { thick: 1, contrast: 1, bright: 0 }, mid: { thick: 2, contrast: 1.2, bright: 0 }, thick: { thick: 3.5, contrast: 1.5, bright: 0 } };
+bindSeg('#paperThickSeg', v => { Object.assign(S.filter, PAPER_PRESET[v]); S.filter.paper = v; syncFilterUI(); refilter(); saveStateSoon(); toast('已按「' + { thin: '薄纸', mid: '普通纸', thick: '厚纸' }[v] + '」调整线条'); });
+
+/* --- 尺寸 --- */
+const U = () => UNIT_MM[G.unit];
+let sizeInit = false;
+function syncSizeInputs() {
+  if (!S.img) return;
+  $('#inW').value = fmt(physWmm() / U(), G.unit === 'mm' ? 0 : 2);
+  $('#inH').value = fmt(physHmm() / U(), G.unit === 'mm' ? 0 : 2);
+}
+$('#unitSel').addEventListener('change', e => { G.unit = e.target.value; syncSizeInputs(); saveG(); });
+$('#inW').addEventListener('input', e => { if (!S.img) return; const w = parseFloat(e.target.value); if (w > 0) $('#inH').value = fmt(w * S.img.h / S.img.w, G.unit === 'mm' ? 0 : 2); });
+$('#inH').addEventListener('input', e => { if (!S.img) return; const h = parseFloat(e.target.value); if (h > 0) $('#inW').value = fmt(h * S.img.w / S.img.h, G.unit === 'mm' ? 0 : 2); });
+$('#bApplyReal').addEventListener('click', () => {
+  if (!S.img) { toast('请先导入图片'); return; }
+  const w = parseFloat($('#inW').value);
+  if (!(w > 0)) { toast('请输入有效的宽度'); return; }
+  applyRealWidthMm(w * U()); afterChange(); syncSizeInputs();
+  toast(G.calibrated ? '已按真实尺寸显示' : '已应用。提示：还没有校准屏幕，实际大小可能有偏差');
+});
+$('#paperSel').addEventListener('change', e => { G.paperKey = e.target.value; $('#paperCustom').hidden = G.paperKey !== 'custom'; saveG(); requestDraw(); });
+bindSeg('#orientSeg', v => { G.land = v === 'l'; saveG(); requestDraw(); });
+$('#paperCW').addEventListener('input', e => { const v = parseFloat(e.target.value); if (v >= 10) { G.paperW = v; saveG(); requestDraw(); } });
+$('#paperCH').addEventListener('input', e => { const v = parseFloat(e.target.value); if (v >= 10) { G.paperH = v; saveG(); requestDraw(); } });
+$('#tgPaper').addEventListener('change', e => { G.paperOn = e.target.checked; saveG(); requestDraw(); });
+$('#bFitPaper').addEventListener('click', () => {
+  if (!S.img) { toast('请先导入图片'); return; }
+  leaveTile();
+  const [pw, ph] = paperMm(), sw = Math.round(norm360(S.view.rot) / 90) % 2 === 1;
+  const bw = sw ? S.img.h : S.img.w, bh = sw ? S.img.w : S.img.h, p = ppmm();
+  S.view.scale = Math.min(pw * p / bw, ph * p / bh); S.view.cx = VW / 2; S.view.cy = VH / 2; S.realMm = physWmm();
+  G.paperOn = true; $('#tgPaper').checked = true; saveG();
+  afterChange(); syncSizeInputs();
+  const big = pw * p > VW || ph * p > VH;
+  toast(`图片已按真实大小适应 ${G.paperKey === 'custom' ? '自定义' : G.paperKey} 纸` + (big ? '。纸张比屏幕大，超出部分请用「分块」' : ''), 4200);
+});
+// 校准
+let calibNom = 10;
+$('#bCalib').addEventListener('click', () => {
+  calibNom = clamp(Math.floor(Math.min(VW, VH) * 0.6 / G.pxPerCm), 4, 15);
+  const sq = $('#calibSq'); sq.style.width = sq.style.height = (calibNom * G.pxPerCm) + 'px';
+  $('#calibNom').textContent = calibNom; $('#calibIn').value = calibNom; $('#calib').hidden = false;
+  document.body.classList.add('calibrating');
+});
+$('#calibCancel').addEventListener('click', () => { $('#calib').hidden = true; });
+$('#calibOk').addEventListener('click', () => {
+  const m = parseFloat($('#calibIn').value);
+  if (!(m >= 1 && m <= 60)) { toast('请输入量到的边长（厘米）'); return; }
+  const keep = S.realMm; G.pxPerCm = (calibNom * G.pxPerCm) / m; G.calibrated = true; saveG();
+  $('#calib').hidden = true;
+  if (keep && S.img) applyRealWidthMm(keep);
+  afterChange(); syncSizeInputs(); toast('校准完成，已记住');
+});
+
+/* --- 对位 --- */
+$('#tgCorners').addEventListener('change', e => { G.corners = e.target.checked; saveG(); requestDraw(); });
+$('#tgCenter').addEventListener('change', e => { G.center = e.target.checked; saveG(); requestDraw(); });
+$('#tgGrid').addEventListener('change', e => { G.grid = e.target.checked; saveG(); requestDraw(); });
+bindSeg('#gridTypeSeg', v => { G.gridType = v; syncGridUI(); saveG(); requestDraw(); });
+$('#gridVal').addEventListener('input', e => {
+  const v = parseFloat(e.target.value); if (!(v > 0)) return;
+  if (G.gridType === 'phys') G.gridMm = v; else G.gridN = v; saveG(); requestDraw();
+});
+function syncGridUI() {
+  setSeg('#gridTypeSeg', G.gridType);
+  $('#gridVal').value = G.gridType === 'phys' ? G.gridMm : G.gridN; $('#gridUnit').textContent = G.gridType === 'phys' ? 'mm 一格' : '等分（长边）';
+  $('#gridLabelRow').hidden = G.gridType !== 'img';
+}
+$('#tgGridLabel').addEventListener('change', e => { G.gridLabel = e.target.checked; saveG(); requestDraw(); });
+bindSeg('#compSeg', v => { G.comp = v; saveG(); requestDraw(); });
+$('#swatches').addEventListener('click', e => {
+  const b = e.target.closest('.sw'); if (!b) return; G.mark = b.dataset.c; syncMarkUI(); saveG(); requestDraw();
+});
+function syncMarkUI() { $$('#swatches .sw').forEach(b => b.classList.toggle('on', b.dataset.c === G.mark)); }
+
+/* --- 分块 --- */
+$('#tgTile').addEventListener('change', e => {
+  if (!S.img) { e.target.checked = false; toast('请先导入图片'); return; }
+  if (e.target.checked) {
+    S.view.rot = norm360(Math.round(S.view.rot / 90) * 90);
+    S.tile.on = true; S.tile.r = S.tile.c = 0; S.tile.dx = S.tile.dy = 0;
+    toast('分块模式已开启。可到「尺寸」设置真实大小后再分块');
+  } else leaveTile();
+  afterChange();
+});
+$('#overlap').addEventListener('input', e => {
+  S.tile.overlap = +e.target.value; $('#overlapVal').textContent = (S.tile.overlap / 10).toFixed(1) + ' cm'; requestDraw(); saveStateSoon();
+});
+$$('[data-t]').forEach(b => b.addEventListener('click', () => {
+  if (!S.img || !S.tile.on) { toast('请先开启分块模式'); return; }
+  const t = tileInfo(), k = b.dataset.t, T = S.tile;
+  if (k === 'u') T.r--; else if (k === 'd') T.r++; else if (k === 'l') T.c--; else if (k === 'r') T.c++;
+  else if (k === 'next') { if (T.c < t.cols - 1) T.c++; else if (T.r < t.rows - 1) { T.r++; T.c = 0; } }
+  else if (k === 'prev') { if (T.c > 0) T.c--; else if (T.r > 0) { T.r--; T.c = t.cols - 1; } }
+  T.r = clamp(T.r, 0, t.rows - 1); T.c = clamp(T.c, 0, t.cols - 1); T.dx = T.dy = 0;
+  afterChange();
+}));
+
+/* --- 设置 --- */
+bindSeg('#bgSeg', v => { G.bg = v; document.body.style.background = v === 'white' ? '#fff' : '#000'; saveG(); requestDraw(); });
+bindSeg('#unlockSeg', v => { G.unlock = v; saveG(); });
+bindSeg('#cornerSeg', v => { G.corner = v; ub.className = v; saveG(); });
+$('#tgDim').addEventListener('change', e => { G.dim = e.target.checked; document.body.classList.toggle('dimlock', G.dim); saveG(); });
+
+/* ====================================================================
+   裁剪
+==================================================================== */
+const cropEl = $('#crop'), cropCv = $('#cropCv'), cctx = cropCv.getContext('2d');
+let cropR = null, cropBox = null, cropDrag = null;
+function applyCrop() {
+  const f = S.full, r = S.crop;
+  if (!r) { S.src = f; S.img.w = f.width; S.img.h = f.height; return; }
+  const x = clamp(Math.round(r.x * f.width), 0, f.width - 8), y = clamp(Math.round(r.y * f.height), 0, f.height - 8);
+  const w = clamp(Math.round(r.w * f.width), 8, f.width - x), h = clamp(Math.round(r.h * f.height), 8, f.height - y);
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  c.getContext('2d').drawImage(f, x, y, w, h, 0, 0, w, h);
+  S.src = c; S.img.w = w; S.img.h = h;
+}
+function sizeCrop() {
+  cropCv.width = Math.round(VW * DPR); cropCv.height = Math.round(VH * DPR);
+  const f = S.full, availH = VH - 120, availW = VW - 24, s = Math.min(availW / f.width, availH / f.height);
+  cropBox = { s, x: (VW - f.width * s) / 2, y: 36 + (availH - 36 - f.height * s) / 2 };
+}
+function cropScreenRect() { const b = cropBox; return { x: b.x + cropR.x * b.s, y: b.y + cropR.y * b.s, w: cropR.w * b.s, h: cropR.h * b.s }; }
+function drawCrop() {
+  const c = cctx, f = S.full, b = cropBox;
+  c.setTransform(DPR, 0, 0, DPR, 0, 0); c.fillStyle = '#111'; c.fillRect(0, 0, VW, VH);
+  c.imageSmoothingQuality = 'high'; c.drawImage(f, b.x, b.y, f.width * b.s, f.height * b.s);
+  const r = cropScreenRect();
+  c.fillStyle = 'rgba(0,0,0,.62)'; c.beginPath(); c.rect(b.x, b.y, f.width * b.s, f.height * b.s); c.rect(r.x, r.y, r.w, r.h); c.fill('evenodd');
+  c.strokeStyle = '#fff'; c.lineWidth = 2; c.strokeRect(r.x, r.y, r.w, r.h);
+  c.lineWidth = 1; c.globalAlpha = .4; c.beginPath();
+  for (let i = 1; i < 3; i++) { c.moveTo(r.x + r.w * i / 3, r.y); c.lineTo(r.x + r.w * i / 3, r.y + r.h); c.moveTo(r.x, r.y + r.h * i / 3); c.lineTo(r.x + r.w, r.y + r.h * i / 3); }
+  c.stroke(); c.globalAlpha = 1;
+  c.fillStyle = '#fff';
+  [[r.x, r.y], [r.x + r.w / 2, r.y], [r.x + r.w, r.y], [r.x, r.y + r.h / 2], [r.x + r.w, r.y + r.h / 2], [r.x, r.y + r.h], [r.x + r.w / 2, r.y + r.h], [r.x + r.w, r.y + r.h]]
+    .forEach(q => c.fillRect(q[0] - 8, q[1] - 8, 16, 16));
+  c.font = '600 14px -apple-system, sans-serif'; c.lineWidth = 4; c.strokeStyle = 'rgba(0,0,0,.7)';
+  const t = `${Math.round(cropR.w)} × ${Math.round(cropR.h)} px`; c.strokeText(t, r.x + 10, r.y + r.h - 12); c.fillText(t, r.x + 10, r.y + r.h - 12);
+}
+function openCrop() {
+  if (!S.img) { toast('请先导入图片'); return; }
+  closeSheet(); endSpotEdit(); endPick();
+  const f = S.full, c = S.crop;
+  cropR = c ? { x: c.x * f.width, y: c.y * f.height, w: c.w * f.width, h: c.h * f.height } : { x: 0, y: 0, w: f.width, h: f.height };
+  cropEl.hidden = false; sizeCrop(); drawCrop();
+}
+cropCv.addEventListener('pointerdown', e => {
+  e.preventDefault(); const m = hitRect(cropScreenRect(), e.clientX, e.clientY, 32); if (!m) return;
+  cropDrag = { mode: m, sx: e.clientX, sy: e.clientY, r0: Object.assign({}, cropR), id: e.pointerId };
+  try { cropCv.setPointerCapture(e.pointerId); } catch (_) {}
+});
+cropCv.addEventListener('pointermove', e => {
+  if (!cropDrag || e.pointerId !== cropDrag.id) return; e.preventDefault();
+  const s = cropBox.s;
+  cropR = dragRect(cropDrag.r0, cropDrag.mode, (e.clientX - cropDrag.sx) / s, (e.clientY - cropDrag.sy) / s, S.full.width, S.full.height, 24);
+  drawCrop();
+});
+['pointerup', 'pointercancel'].forEach(t => cropCv.addEventListener(t, () => { cropDrag = null; }));
+$('#cropReset').addEventListener('click', () => { cropR = { x: 0, y: 0, w: S.full.width, h: S.full.height }; drawCrop(); });
+$('#cropCancel').addEventListener('click', () => { cropEl.hidden = true; });
+$('#cropOk').addEventListener('click', () => {
+  const f = S.full, nr = { x: cropR.x / f.width, y: cropR.y / f.height, w: cropR.w / f.width, h: cropR.h / f.height };
+  const hadReal = S.realMm != null;
+  S.crop = (nr.w > .995 && nr.h > .995) ? null : nr;
+  applyCrop(); leaveTile();
+  if (hadReal) { S.view.cx = VW / 2; S.view.cy = VH / 2; S.realMm = physWmm(); } else fit(true);
+  refilter(true); afterChange(); cropEl.hidden = true;
+  toast(S.crop ? '已裁剪' : '已恢复整张图');
+});
+$('#bCrop').addEventListener('click', openCrop);
+
+/* ====================================================================
+   聚光灯
+==================================================================== */
+let spotEdit = false, spotDrag = null;
+const spotRect = () => ({ x: G.spot.x * VW, y: G.spot.y * VH, w: G.spot.w * VW, h: G.spot.h * VH });
+function startSpotEdit() {
+  if (!S.img) { toast('请先导入图片'); return; }
+  endPick(); G.spotOn = true; $('#tgSpot').checked = true; spotEdit = true; closeSheet();
+  $('#spotDone').hidden = false; toast('拖动框或四边、四角，调整聚光灯区域', 3500); requestDraw();
+}
+function endSpotEdit() {
+  if (!spotEdit) return;
+  spotEdit = false; spotDrag = null; $('#spotDone').hidden = true; saveG(); requestDraw();
+}
+function spotDown(e) {
+  e.preventDefault(); const m = hitRect(spotRect(), e.clientX, e.clientY, 30); if (!m) return;
+  spotDrag = { mode: m, sx: e.clientX, sy: e.clientY, r0: spotRect(), id: e.pointerId };
+  try { stage.setPointerCapture(e.pointerId); } catch (_) {}
+}
+function spotMove(e) {
+  if (!spotDrag || e.pointerId !== spotDrag.id) return; e.preventDefault();
+  const nr = dragRect(spotDrag.r0, spotDrag.mode, e.clientX - spotDrag.sx, e.clientY - spotDrag.sy, VW, VH, 60);
+  G.spot = { x: nr.x / VW, y: nr.y / VH, w: nr.w / VW, h: nr.h / VH }; requestDraw();
+}
+function spotUp(e) { if (spotDrag && e.pointerId === spotDrag.id) { spotDrag = null; saveG(); } }
+$('#bSpotSet').addEventListener('click', startSpotEdit);
+$('#spotDone').addEventListener('click', endSpotEdit);
+$('#tgSpot').addEventListener('change', e => { G.spotOn = e.target.checked; if (!G.spotOn) endSpotEdit(); saveG(); requestDraw(); });
+bindSeg('#spotModeSeg', v => { G.spotMode = v; saveG(); requestDraw(); });
+
+/* ====================================================================
+   取色吸管
+==================================================================== */
+let pickMode = false, picks = [];
+function s2i(x, y) {   // 屏幕坐标 → 图片坐标（源像素）
+  const v = effView(); let dx = x - v.cx; const dy = y - v.cy;
+  if (S.view.flip) dx = -dx;
+  const r = S.view.rot * Math.PI / 180, c = Math.cos(r), s = Math.sin(r);
+  return [(dx * c + dy * s) / v.scale + S.img.w / 2, (-dx * s + dy * c) / v.scale + S.img.h / 2];
+}
+function startPick() {
+  if (!S.img) { toast('请先导入图片'); return; }
+  endSpotEdit(); closeSheet(); pickMode = true; $('#picker').hidden = false; renderPicks(); requestDraw();
+}
+function endPick() { if (!pickMode) return; pickMode = false; $('#picker').hidden = true; requestDraw(); }
+function pickAt(x, y) {
+  const [ix, iy] = s2i(x, y);
+  if (ix < 0 || iy < 0 || ix >= S.img.w || iy >= S.img.h) { toast('点在图片外面了'); return; }
+  const x0 = clamp(Math.round(ix) - 2, 0, S.src.width - 5), y0 = clamp(Math.round(iy) - 2, 0, S.src.height - 5);
+  const d = S.src.getContext('2d').getImageData(x0, y0, 5, 5).data;
+  let r = 0, g = 0, b = 0; const n = d.length / 4;
+  for (let i = 0; i < d.length; i += 4) { r += d[i]; g += d[i + 1]; b += d[i + 2]; }
+  r = Math.round(r / n); g = Math.round(g / n); b = Math.round(b / n);
+  const hex = '#' + [r, g, b].map(v => v.toString(16).padStart(2, '0')).join('').toUpperCase();
+  picks.unshift({ hex, r, g, b, x, y }); if (picks.length > 8) picks.pop();
+  renderPicks(); requestDraw();
+}
+function renderPicks() {
+  const box = $('#pkList'); box.innerHTML = '';
+  if (!picks.length) { box.innerHTML = '<span class="note" style="margin:6px 0">还没有取色。点一下图片上的位置。</span>'; return; }
+  picks.forEach((p, i) => {
+    const b = document.createElement('button'); b.className = 'pk';
+    b.innerHTML = `<i style="background:${p.hex}"></i><span><b>${i + 1}　${p.hex}</b><small>rgb(${p.r}, ${p.g}, ${p.b})</small></span>`;
+    b.addEventListener('click', () => {
+      const done = () => toast('已复制 ' + p.hex), fail = () => toast('色号：' + p.hex, 4000);
+      try { navigator.clipboard.writeText(p.hex).then(done, fail); } catch (e) { fail(); }
+    });
+    box.appendChild(b);
+  });
+}
+$('#bPick').addEventListener('click', startPick);
+$('#pkDone').addEventListener('click', endPick);
+
+/* ====================================================================
+   导出线稿 PNG（写入真实尺寸，按实际大小打印不会变形）
+==================================================================== */
+const CRC_T = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+function crc32(buf) { let c = 0xFFFFFFFF; for (let i = 0; i < buf.length; i++) c = CRC_T[(c ^ buf[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
+async function pngWithDpi(blob, ppm) {
+  const buf = new Uint8Array(await blob.arrayBuffer());
+  if (buf.length < 40) return blob;
+  const chunk = new Uint8Array(21), dv = new DataView(chunk.buffer);
+  dv.setUint32(0, 9); chunk.set([0x70, 0x48, 0x59, 0x73], 4); dv.setUint32(8, ppm); dv.setUint32(12, ppm); chunk[16] = 1;
+  dv.setUint32(17, crc32(chunk.subarray(4, 17)));
+  const out = new Uint8Array(buf.length + 21);
+  out.set(buf.subarray(0, 33)); out.set(chunk, 33); out.set(buf.subarray(33), 54);
+  return new Blob([out], { type: 'image/png' });
+}
+function exportCanvas(transparent) {
+  const c0 = buildProc(FINAL_D);
+  if (!transparent) return c0;
+  const c = document.createElement('canvas'); c.width = c0.width; c.height = c0.height;
+  const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(c0, 0, 0);
+  const id = x.getImageData(0, 0, c.width, c.height), d = id.data, inv = S.filter.invert;
+  for (let j = 0; j < d.length; j += 4) {
+    const v = d[j]; d[j + 3] = inv ? v : 255 - v; d[j] = d[j + 1] = d[j + 2] = inv ? 255 : 0;
+  }
+  x.putImageData(id, 0, 0); return c;
+}
+let exBlob = null, exUrl = '';
+async function exportRender() {
+  const canTrans = S.filter.mode === 'bw' || S.filter.mode === 'line' || S.filter.mode === 'gray';
+  const cb = $('#exTrans'); cb.disabled = !canTrans; if (!canTrans) cb.checked = false;
+  const c = exportCanvas(cb.checked);
+  const raw = await new Promise(r => c.toBlob(r, 'image/png'));
+  const wm = physWmm(), ppm = Math.round(c.width / (wm / 1000));
+  exBlob = await pngWithDpi(raw, ppm);
+  if (exUrl) URL.revokeObjectURL(exUrl);
+  exUrl = URL.createObjectURL(exBlob); $('#exImg').src = exUrl;
+  $('#exInfo').innerHTML = `${c.width} × ${c.height} 像素<br>真实尺寸 <b>${fmt(wm / 10, 1)} × ${fmt(physHmm() / 10, 1)} cm</b>（约 ${Math.round(ppm * 0.0254)} dpi）`
+    + (G.calibrated ? '' : '<br><span style="color:var(--danger)">还没校准屏幕，真实尺寸可能有偏差</span>');
+}
+function openExport() {
+  if (!S.img) { toast('请先导入图片'); return; }
+  closeSheet(); $('#export').hidden = false; exportRender();
+}
+$('#bExport').addEventListener('click', openExport);
+$('#exTrans').addEventListener('change', exportRender);
+$('#exClose').addEventListener('click', () => { $('#export').hidden = true; if (exUrl) { URL.revokeObjectURL(exUrl); exUrl = ''; } });
+$('#exSave').addEventListener('click', async () => {
+  if (!exBlob) return;
+  const file = new File([exBlob], (S.img.name || '线稿') + '-线稿.png', { type: 'image/png' });
+  try { if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file] }); return; } }
+  catch (e) { if (e && e.name === 'AbortError') return; }
+  const a = document.createElement('a'); a.href = exUrl; a.download = file.name; document.body.appendChild(a); a.click(); a.remove();
+  toast('如果没有保存，请长按图片，选择「存储到照片」', 5000);
+});
+
+/* ====================================================================
+   同步界面 / 信息
+==================================================================== */
+function syncUI() {
+  syncFilterUI(); syncGridUI(); syncMarkUI(); applyFold();
+  setSeg('#compSeg', G.comp); setSeg('#spotModeSeg', G.spotMode);
+  $('#tgGridLabel').checked = G.gridLabel; $('#tgSpot').checked = G.spotOn; $('#cropNote').textContent = S.crop ? '已裁剪' : '';
+  setSeg('#stepSeg', G.step); setSeg('#orientSeg', G.land ? 'l' : 'p'); setSeg('#bgSeg', G.bg); setSeg('#unlockSeg', G.unlock); setSeg('#cornerSeg', G.corner);
+  $('#unitSel').value = G.unit; $('#paperSel').value = G.paperKey; $('#paperCustom').hidden = G.paperKey !== 'custom';
+  $('#paperCW').value = G.paperW; $('#paperCH').value = G.paperH;
+  $('#tgPaper').checked = G.paperOn; $('#tgCorners').checked = G.corners; $('#tgCenter').checked = G.center; $('#tgGrid').checked = G.grid;
+  $('#tgDim').checked = G.dim; document.body.classList.toggle('dimlock', G.dim); ub.className = G.corner;
+  $('#tgTile').checked = S.tile.on; $('#overlap').value = S.tile.overlap; $('#overlapVal').textContent = (S.tile.overlap / 10).toFixed(1) + ' cm';
+  document.body.style.background = G.bg === 'white' ? '#fff' : '#000';
+  if (curPanel === 'size') syncSizeInputs();
+}
+function refreshInfo(force) {
+  if (!curPanel && !force) return;
+  const f = document.activeElement;
+  if (curPanel === 'place') {
+    $('#rotVal').textContent = fmt(norm180(S.view.rot), 1) + '°';
+    $('#scVal').textContent = S.img ? '图宽 ' + fmt(physWmm() / 10, 2) + ' cm' : '—';
+    $('#cropNote').textContent = S.crop ? '已裁剪（点「裁剪图片」可重新调整）' : '';
+  }
+  if (curPanel === 'size') {
+    $('#curSize').innerHTML = S.img
+      ? `图片：<b>${S.img.name}</b><br>当前显示大小：宽 <b>${fmt(physWmm() / 10, 2)}</b> × 高 <b>${fmt(physHmm() / 10, 2)}</b> cm` + (S.realMm ? '（真实尺寸模式）' : '（未设置真实尺寸）')
+      : '未导入图片';
+    $('#calibInfo').textContent = '1 cm = ' + fmt(G.pxPerCm, 2) + ' 像素' + (G.calibrated ? '（已校准）' : '（估算值，建议校准）');
+    if (force && f !== $('#inW') && f !== $('#inH')) syncSizeInputs();
+  }
+  if (curPanel === 'tile') {
+    if (!S.img) { $('#tileInfo').textContent = '先导入图片。'; return; }
+    const t = tileInfo();
+    $('#tileInfo').innerHTML = `图片大小：<b>${fmt(t.dw / ppmm() / 10, 1)} × ${fmt(t.dh / ppmm() / 10, 1)}</b> cm<br>每块可描区域：<b>${fmt(t.winW / ppmm() / 10, 1)} × ${fmt(t.winH / ppmm() / 10, 1)}</b> cm<br>共 <b>${t.rows} 行 × ${t.cols} 列</b>` + (S.tile.on ? '' : '（开启分块后生效）');
+    $('#tileLbl').textContent = S.tile.on ? `${S.tile.r + 1}-${S.tile.c + 1}` : '—';
+  }
+}
+
+/* ====================================================================
+   启动
+==================================================================== */
+window.addEventListener('resize', resizeStage);
+window.addEventListener('orientationchange', () => setTimeout(resizeStage, 250));
+
+async function boot() {
+  resizeStage(); syncUI(); updateWake();
+  await DB.init();
+  try { const s = await DB.get('kv', 'settings'); if (s) Object.assign(G, s); } catch (e) {}
+  syncUI();
+  try { recent = (await DB.get('kv', 'recent')) || []; } catch (e) { recent = []; }
+  renderRecent();
+  try {
+    const last = await DB.get('kv', 'last');
+    if (last) {
+      const blob = await DB.get('blobs', last), st = await DB.get('kv', 'state:' + last), meta = recent.find(r => r.id === last);
+      if (blob) await openBlob(blob, meta ? meta.name : '图片', last, st);
+    }
+  } catch (e) {}
+  if (!S.img) { $('#empty').hidden = false; }
+  toast('提示：请先把屏幕亮度调到最高', 4500);
+  if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) { navigator.serviceWorker.register('sw.js').catch(() => {}); }
+}
+boot();
+
+// 方便调试
+window.__lb = { S, G, setLocked, fit, refilter, exportCanvas, applyCrop };
+})();
+</script>
+</body>
+</html>
