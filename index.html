@@ -202,7 +202,7 @@ body.locked.dimlock #unlockBtn{opacity:.16}
 #spotDone{position:fixed; left:50%; transform:translateX(-50%); bottom:calc(24px + env(safe-area-inset-bottom)); z-index:45; box-shadow:0 6px 24px rgba(0,0,0,.3)}
 
 /* ---------- 导出 ---------- */
-#export{position:fixed; inset:0; z-index:110; background:rgba(0,0,0,.5); display:flex; align-items:center; justify-content:center; padding:12px}
+#export,#print{position:fixed; inset:0; z-index:110; background:rgba(0,0,0,.5); display:flex; align-items:center; justify-content:center; padding:12px}
 .ex-card{width:min(640px,100%); max-height:100%; overflow-y:auto; -webkit-overflow-scrolling:touch; touch-action:pan-y; background:var(--panel); border:1px solid var(--line); border-radius:22px; padding:4px 18px 18px; -webkit-backdrop-filter:blur(20px); backdrop-filter:blur(20px)}
 .ex-img{border-radius:12px; border:1px solid var(--line); padding:8px; margin:6px 0 4px; background:repeating-conic-gradient(#d8d8dc 0 25%, #fff 0 50%) 0 0/16px 16px}
 #exImg{display:block; max-width:100%; max-height:38vh; margin:0 auto; -webkit-touch-callout:default; -webkit-user-select:auto; user-select:auto; pointer-events:auto}
@@ -311,7 +311,7 @@ body.locked #picker, body.locked #spotDone{display:none}
       <div class="seg" id="paperThickSeg"><button data-v="thin">薄纸</button><button data-v="mid">普通纸</button><button data-v="thick">厚纸</button></div>
       <p class="note">会自动调整线条粗细和对比度：纸越厚，线越要粗、越要黑。之后仍可手动微调。</p>
       <h4>工具</h4>
-      <div class="row"><button class="btn" id="bPick">🎨 取色吸管</button><button class="btn" id="bExport">💾 导出线稿 PNG</button><button class="btn" id="bFilterReset">恢复默认</button></div>
+      <div class="row"><button class="btn" id="bPick">🎨 取色吸管</button><button class="btn" id="bExport">💾 导出线稿 PNG</button><button class="btn btnPrint">🖨 打印 / PDF</button><button class="btn" id="bFilterReset">恢复默认</button></div>
     </section>
 
     <!-- 尺寸 -->
@@ -340,7 +340,7 @@ body.locked #picker, body.locked #spotDone{display:none}
         <div class="field"><span>高</span><input type="number" id="paperCH" inputmode="decimal" step="any" min="10"><span>mm</span></div>
       </div>
       <div class="tg"><span>在屏幕上显示纸张范围框</span><input type="checkbox" id="tgPaper"></div>
-      <div class="row"><button class="btn" id="bFitPaper">图片适应纸张（按真实大小）</button></div>
+      <div class="row"><button class="btn" id="bFitPaper">图片适应纸张（按真实大小）</button><button class="btn btnPrint">🖨 打印 / 导出 PDF</button></div>
       <h4>屏幕校准</h4>
       <div class="kv"><span>当前换算</span><b id="calibInfo"></b></div>
       <div class="row"><button class="btn" id="bCalib">📐 开始校准（需要一把尺子）</button></div>
@@ -396,6 +396,7 @@ body.locked #picker, body.locked #spotDone{display:none}
           <button class="btn primary" data-t="next">下一块 ⏭</button>
         </div>
       </div>
+      <div class="row"><button class="btn primary btnPrint">🖨 打印 / 导出 PDF（分页拼接）</button></div>
       <p class="note">分块用于图片真实大小超过屏幕时：按屏幕大小把图切成若干块，每块的四角有十字。屏幕上所有可见的十字都对应整幅图中固定的位置，相邻两块的重叠区会有共同的十字，描完一块后把纸移到下一块，对准这些共同十字即可接上。切换块只能在解锁状态下进行。分块时单指拖动可小幅微调。</p>
     </section>
 
@@ -512,6 +513,36 @@ body.locked #picker, body.locked #spotDone{display:none}
   </div>
 </div>
 
+<div id="print" hidden>
+  <div class="ex-card">
+    <div class="sheet-head"><b>打印 / 导出 PDF</b><button class="xbtn" id="prClose" aria-label="关闭">✕</button></div>
+    <h4 style="margin-top:6px;font-size:13px;color:var(--muted)">打印方式</h4>
+    <div class="seg" id="prMode">
+      <button data-v="real">真实尺寸·分页拼接</button><button data-v="screen">与屏幕分块一致</button><button data-v="fit">缩放到一页</button>
+    </div>
+    <p class="note" id="prModeNote"></p>
+    <div class="row" id="prPaperRow">
+      <div class="field"><select id="prPaper">
+        <option value="A3">A3 · 297×420</option><option value="A4">A4 · 210×297</option><option value="A5">A5 · 148×210</option>
+        <option value="B5">B5 · 176×250</option><option value="Letter">Letter · 216×279</option>
+      </select></div>
+      <div class="seg" id="prOrient"><button data-v="p">竖放</button><button data-v="l">横放</button></div>
+    </div>
+    <div class="sl"><label>页边距 <b id="prMarginVal"></b></label><input type="range" id="prMargin" min="5" max="20" step="1"></div>
+    <div class="sl" id="prOverlapRow"><label>相邻页重叠 <b id="prOverlapVal"></b></label><input type="range" id="prOverlap" min="5" max="30" step="1"></div>
+    <div class="row" id="prWidthRow"><div class="field"><span>打印宽度</span><input type="number" id="prWidth" inputmode="decimal" step="any" min="1"><span>cm</span></div></div>
+    <div class="tg"><span>打印对位十字、页码和相邻页提示</span><input type="checkbox" id="prMarks"></div>
+    <div class="tg" id="prOverviewRow"><span>第一页附带「拼接示意图」</span><input type="checkbox" id="prOverview"></div>
+    <div class="infobox" id="prInfo"></div>
+    <div class="row">
+      <button class="btn primary big" id="prShare">📄 生成 PDF 并保存 / 分享</button>
+      <button class="btn big" id="prOpen">👁 打开 PDF</button>
+      <button class="btn big" id="prPrint">🖨 打印</button>
+    </div>
+    <p class="note"><b>打印时请选「实际大小」或「100%」</b>，不要选「适合页面」，否则尺寸会被缩放。iPad：点「打开 PDF」，在打开的页面点分享按钮 ⬆︎ →「打印」。图是按「当前滤镜效果」打印的，建议先在「滤镜」里转成线稿。</p>
+  </div>
+</div>
+
 <script>
 (() => {
 'use strict';
@@ -541,7 +572,8 @@ const G = {   // 全局设置（会保存）
   corners: false, center: false, grid: false, gridType: 'phys', gridMm: 10, gridN: 4,
   paperOn: false, paperKey: 'A4', paperW: 210, paperH: 297, land: false,
   unit: 'cm', unlock: 'corner', corner: 'tl', dim: false, step: 1, folded: false,
-  gridLabel: false, comp: 'none', spotOn: false, spotMode: 'dim', spot: { x: .2, y: .2, w: .6, h: .6 }
+  gridLabel: false, comp: 'none', spotOn: false, spotMode: 'dim', spot: { x: .2, y: .2, w: .6, h: .6 },
+  pr: { mode: 'real', paper: 'A4', land: false, margin: 10, overlap: 15, marks: true, overview: true }
 };
 const defFilter = () => ({ mode: 'orig', bright: 0, contrast: 1, thresh: 128, sens: 45, thick: 1, denoise: 1, despeckle: 20, detail: 100, levels: 4, paper: null, invert: false });
 const S = {   // 当前图片的状态
@@ -1148,7 +1180,7 @@ document.addEventListener('selectstart', e => { if (!e.target.closest || !e.targ
 document.addEventListener('touchmove', e => {
   if (S.locked) { e.preventDefault(); return; }
   const t = e.target;
-  if (t.closest && (t.closest('.sheet-body') || t.closest('#calib') || t.closest('#dock') || t.closest('#export'))) return;
+  if (t.closest && (t.closest('.sheet-body') || t.closest('#calib') || t.closest('#dock') || t.closest('#export') || t.closest('#print'))) return;
   e.preventDefault();
 }, { passive: false });
 document.addEventListener('dragover', e => e.preventDefault());
@@ -1179,7 +1211,7 @@ function setLocked(v) {
   S.locked = v; document.body.classList.toggle('locked', v);
   ptrs.clear(); interacting = false;
   if (v) {
-    closeSheet(); endSpotEdit(); endPick(); if (document.activeElement) document.activeElement.blur();
+    closeSheet(); endSpotEdit(); endPick(); $('#print').hidden = true; $('#export').hidden = true; if (document.activeElement) document.activeElement.blur();
     requestWake();
     const how = G.unlock === 'three' ? '三指同时按住屏幕 2 秒' : G.unlock === 'both' ? '长按角落小圆标，或三指按住屏幕，保持 2 秒' : '长按角落的小圆标 2 秒';
     toast('已锁定。解锁：' + how, 3600);
@@ -1698,6 +1730,226 @@ $('#exSave').addEventListener('click', async () => {
 });
 
 /* ====================================================================
+   打印 / 导出 PDF（真实尺寸分页拼接；不依赖任何外部库）
+==================================================================== */
+const mm2pt = v => v * 72 / 25.4;
+const pdfStr = s => String(s).replace(/[\\()]/g, '\\$&');
+const hex01 = h => [1, 3, 5].map(i => (parseInt(h.slice(i, i + 2), 16) / 255).toFixed(3)).join(' ');
+let prWidthCm = 0;
+
+// 方向校正后的图（按当前旋转 90° 的倍数和翻转），用于打印
+function orientedCanvas() {
+  const base = buildProc(MAX_SRC), rot = Math.round(norm360(S.view.rot) / 90) % 4, sw = rot % 2 === 1;
+  const w = sw ? base.height : base.width, h = sw ? base.width : base.height;
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, w, h);
+  x.imageSmoothingQuality = 'high'; x.translate(w / 2, h / 2);
+  if (S.view.flip) x.scale(-1, 1);
+  x.rotate(rot * Math.PI / 2); x.drawImage(base, -base.width / 2, -base.height / 2);
+  return c;
+}
+// 分页规划（单位：mm）
+function printPlan() {
+  const o = G.pr, p = ppmm();
+  const sw = Math.round(norm360(S.view.rot) / 90) % 2 === 1;
+  const baseW = sw ? S.img.h : S.img.w, baseH = sw ? S.img.w : S.img.h;
+  const dispW = baseW * S.view.scale / p;
+  const [a, b] = PAPERS[o.paper] || PAPERS.A4;
+  const m = o.margin;
+  let land = o.land, ov = o.overlap, winW, winH, imgW, imgH, note = '';
+  const screenWinW = (VW / p) - 2 * S.tile.margin, screenWinH = (VH / p) - 2 * S.tile.margin;
+  if (o.mode === 'screen') {
+    ov = S.tile.overlap; land = screenWinW > screenWinH;
+  }
+  const PW = land ? Math.max(a, b) : Math.min(a, b), PH = land ? Math.min(a, b) : Math.max(a, b);
+  const printW = PW - 2 * m, printH = PH - 2 * m;
+  if (o.mode === 'fit') { const k = Math.min(printW / baseW, printH / baseH); imgW = baseW * k; imgH = baseH * k; }
+  else { imgW = (prWidthCm > 0 ? prWidthCm * 10 : dispW); imgH = imgW * baseH / baseW; }
+  if (o.mode === 'screen') {
+    winW = Math.min(printW, screenWinW); winH = Math.min(printH, screenWinH);
+    if (winW < screenWinW - .5 || winH < screenWinH - .5) note = '屏幕上的一块比这张纸的可打印区域大，已按纸张可打印范围分页（页数会比屏幕上的块更多）。';
+  } else { winW = printW; winH = printH; }
+  ov = Math.min(ov, Math.min(winW, winH) / 2);
+  const stepX = Math.max(10, winW - ov), stepY = Math.max(10, winH - ov);
+  const cols = imgW > winW + .01 ? Math.ceil((imgW - winW) / stepX - 1e-6) + 1 : 1;
+  const rows = imgH > winH + .01 ? Math.ceil((imgH - winH) / stepY - 1e-6) + 1 : 1;
+  return { PW, PH, m, winW, winH, wx: (PW - winW) / 2, wy: (PH - winH) / 2, imgW, imgH, ov, stepX, stepY, cols, rows, land, note };
+}
+function toJpegBytes(cv) {
+  return new Promise((res, rej) => cv.toBlob(b => b ? b.arrayBuffer().then(a => res(new Uint8Array(a))) : rej(new Error('jpeg')), 'image/jpeg', 0.92));
+}
+function drawCross(ops, X, Y, arm, lw) {   // X,Y: mm，页面坐标（自上而下）
+  const x = mm2pt(X), y = mm2pt(Y), r = mm2pt(arm);
+  ops.push(`${lw} w ${(x - r).toFixed(2)} ${y.toFixed(2)} m ${(x + r).toFixed(2)} ${y.toFixed(2)} l S ${x.toFixed(2)} ${(y - r).toFixed(2)} m ${x.toFixed(2)} ${(y + r).toFixed(2)} l S`);
+}
+function textOp(ops, size, X, Y, txt, gray) {
+  const col = gray === undefined ? '0.25 g' : (String(gray).includes(' ') ? gray + ' rg' : gray + ' g');
+  ops.push(`BT /F1 ${size} Tf ${col} ${mm2pt(X).toFixed(2)} ${mm2pt(Y).toFixed(2)} Td (${pdfStr(txt)}) Tj ET`);
+}
+async function tilePage(pl, oc, r, c, k, total, mark) {
+  const o = G.pr, DPI = 200, pxmm = DPI / 25.4;
+  const ox = pl.cols === 1 ? -(pl.winW - pl.imgW) / 2 : c * pl.stepX, oy = pl.rows === 1 ? -(pl.winH - pl.imgH) / 2 : r * pl.stepY;
+  const ix0 = Math.max(0, ox), ix1 = Math.min(pl.imgW, ox + pl.winW), iy0 = Math.max(0, oy), iy1 = Math.min(pl.imgH, oy + pl.winH);
+  const rw = ix1 - ix0, rh = iy1 - iy0, kx = oc.width / pl.imgW, ky = oc.height / pl.imgH;
+  const cv = document.createElement('canvas'); cv.width = Math.max(1, Math.round(rw * pxmm)); cv.height = Math.max(1, Math.round(rh * pxmm));
+  const x = cv.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, cv.width, cv.height); x.imageSmoothingQuality = 'high';
+  x.drawImage(oc, ix0 * kx, iy0 * ky, rw * kx, rh * ky, 0, 0, cv.width, cv.height);
+  const jpg = await toJpegBytes(cv);
+  const bx = pl.wx + (ix0 - ox), by = pl.wy + (iy0 - oy);
+  const ops = [];
+  ops.push(`q ${mm2pt(rw).toFixed(2)} 0 0 ${mm2pt(rh).toFixed(2)} ${mm2pt(bx).toFixed(2)} ${mm2pt(pl.PH - (by + rh)).toFixed(2)} cm /Im0 Do Q`);
+  if (o.marks) {
+    // 窗口外框（细虚线）与对位十字：十字对应整幅图里的固定位置，相邻页的重叠区有共同的十字
+    const toPage = (ix, iy) => [pl.wx + (ix - ox), pl.PH - (pl.wy + (iy - oy))];
+    ops.push(`${mark} RG 0.5 w [2 2] 0 d ${mm2pt(pl.wx).toFixed(2)} ${mm2pt(pl.PH - pl.wy - pl.winH).toFixed(2)} ${mm2pt(pl.winW).toFixed(2)} ${mm2pt(pl.winH).toFixed(2)} re S [] 0 d`);
+    const xs = new Set([ox, ox + pl.winW]), ys = new Set([oy, oy + pl.winH]);
+    if (pl.cols > 1) for (let cc = 0; cc < pl.cols; cc++) { xs.add(cc * pl.stepX); xs.add(cc * pl.stepX + pl.winW); }
+    if (pl.rows > 1) for (let rr = 0; rr < pl.rows; rr++) { ys.add(rr * pl.stepY); ys.add(rr * pl.stepY + pl.winH); }
+    xs.forEach(ix => ys.forEach(iy => {
+      if (ix < ox - .01 || ix > ox + pl.winW + .01 || iy < oy - .01 || iy > oy + pl.winH + .01) return;
+      const [px, pyTop] = toPage(ix, iy), py = pl.PH - pyTop;   // py: 自上而下的 mm
+      const corner = (Math.abs(ix - ox) < .01 || Math.abs(ix - ox - pl.winW) < .01) && (Math.abs(iy - oy) < .01 || Math.abs(iy - oy - pl.winH) < .01);
+      drawCross(ops, px, py, corner ? 5 : 3, corner ? 0.8 : 0.4);
+    }));
+    const id = (rr, cc) => `R${rr + 1}-C${cc + 1}`;
+    textOp(ops, 8, pl.wx, pl.PH - (pl.wy - 3), `Page ${k}/${total}   ${id(r, c)}   (${pl.rows} rows x ${pl.cols} cols)   size ${(pl.imgW / 10).toFixed(1)} x ${(pl.imgH / 10).toFixed(1)} cm`);
+    const nb = [];
+    if (c > 0) nb.push('Left ' + id(r, c - 1)); if (c < pl.cols - 1) nb.push('Right ' + id(r, c + 1));
+    if (r > 0) nb.push('Up ' + id(r - 1, c)); if (r < pl.rows - 1) nb.push('Down ' + id(r + 1, c));
+    textOp(ops, 7, pl.wx, pl.PH - (pl.wy + pl.winH + 4), (nb.length ? nb.join('    ') : 'Single page') + '    |    Print at 100% / Actual size');
+  }
+  return { jpg, iw: cv.width, ih: cv.height, ops: ops.join('\n') };
+}
+async function overviewPage(pl, oc, mark) {
+  const th = document.createElement('canvas'), k0 = Math.min(1, 900 / Math.max(oc.width, oc.height));
+  th.width = Math.max(1, Math.round(oc.width * k0)); th.height = Math.max(1, Math.round(oc.height * k0));
+  const x = th.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, th.width, th.height); x.imageSmoothingQuality = 'high'; x.drawImage(oc, 0, 0, th.width, th.height);
+  const jpg = await toJpegBytes(th);
+  const areaW = pl.PW - 2 * pl.m, areaH = pl.PH - 2 * pl.m - 12, k = Math.min(areaW / pl.imgW, areaH / pl.imgH);
+  const dw = pl.imgW * k, dh = pl.imgH * k, bx = (pl.PW - dw) / 2, by = pl.m + 10;
+  const ops = [];
+  ops.push(`q ${mm2pt(dw).toFixed(2)} 0 0 ${mm2pt(dh).toFixed(2)} ${mm2pt(bx).toFixed(2)} ${mm2pt(pl.PH - by - dh).toFixed(2)} cm /Im0 Do Q`);
+  ops.push(`${mark} RG 0.6 w`);
+  let n = 0;
+  for (let r = 0; r < pl.rows; r++) for (let c = 0; c < pl.cols; c++) {
+    n++;
+    const ox = c * pl.stepX, oy = r * pl.stepY, x0 = Math.max(0, ox), y0 = Math.max(0, oy), x1 = Math.min(pl.imgW, ox + pl.winW), y1 = Math.min(pl.imgH, oy + pl.winH);
+    ops.push(`${mm2pt(bx + x0 * k).toFixed(2)} ${mm2pt(pl.PH - (by + y1 * k)).toFixed(2)} ${mm2pt((x1 - x0) * k).toFixed(2)} ${mm2pt((y1 - y0) * k).toFixed(2)} re S`);
+    textOp(ops, 14, bx + (x0 + x1) / 2 * k - 6, pl.PH - (by + (y0 + y1) / 2 * k) - 1, `P${n}`, '0.7 0 0');
+    textOp(ops, 7, bx + (x0 + x1) / 2 * k - 6, pl.PH - (by + (y0 + y1) / 2 * k) - 6, `R${r + 1}-C${c + 1}`, '0.7 0 0');
+  }
+  textOp(ops, 10, pl.m, pl.PH - (pl.m + 2), `Assembly map: ${pl.rows} rows x ${pl.cols} cols = ${pl.rows * pl.cols} pages   |   size ${(pl.imgW / 10).toFixed(1)} x ${(pl.imgH / 10).toFixed(1)} cm   |   overlap ${pl.ov.toFixed(0)} mm`, '0.1');
+  return { jpg, iw: th.width, ih: th.height, ops: ops.join('\n') };
+}
+function buildPdf(pages, PW, PH) {
+  const enc = new TextEncoder(), chunks = [], offs = []; let len = 0;
+  const push = d => { const b = typeof d === 'string' ? enc.encode(d) : d; chunks.push(b); len += b.length; };
+  const nObj = 3 + pages.length * 3, kids = pages.map((_, i) => `${6 + i * 3} 0 R`).join(' ');
+  const W = mm2pt(PW).toFixed(2), H = mm2pt(PH).toFixed(2);
+  push('%PDF-1.4\n');
+  const begin = n => { offs[n] = len; push(`${n} 0 obj\n`); };
+  begin(1); push('<< /Type /Catalog /Pages 2 0 R >>\nendobj\n');
+  begin(2); push(`<< /Type /Pages /Kids [${kids}] /Count ${pages.length} >>\nendobj\n`);
+  begin(3); push('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n');
+  pages.forEach((p, i) => {
+    const im = 4 + i * 3, ct = 5 + i * 3, pg = 6 + i * 3;
+    begin(im); push(`<< /Type /XObject /Subtype /Image /Width ${p.iw} /Height ${p.ih} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${p.jpg.length} >>\nstream\n`); push(p.jpg); push('\nendstream\nendobj\n');
+    const stream = enc.encode(p.ops);
+    begin(ct); push(`<< /Length ${stream.length} >>\nstream\n`); push(stream); push('\nendstream\nendobj\n');
+    begin(pg); push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /Font << /F1 3 0 R >> /XObject << /Im0 ${im} 0 R >> >> /Contents ${ct} 0 R >>\nendobj\n`);
+  });
+  const xref = len;
+  push(`xref\n0 ${nObj + 1}\n0000000000 65535 f \n`);
+  for (let n = 1; n <= nObj; n++) push(String(offs[n]).padStart(10, '0') + ' 00000 n \n');
+  push(`trailer\n<< /Size ${nObj + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`);
+  return new Blob(chunks, { type: 'application/pdf' });
+}
+async function buildPrintPdf() {
+  const pl = printPlan(), oc = orientedCanvas(), mark = hex01(G.mark), total = pl.rows * pl.cols, pages = [];
+  if (total > 1 && G.pr.overview) pages.push(await overviewPage(pl, oc, mark));
+  let k = 0;
+  for (let r = 0; r < pl.rows; r++) for (let c = 0; c < pl.cols; c++) { k++; pages.push(await tilePage(pl, oc, r, c, k, total, mark)); }
+  return buildPdf(pages, pl.PW, pl.PH);
+}
+
+// ---- 面板 ----
+const PR_NOTE = {
+  real: '按图片的真实大小，用纸张的可打印区域一页一页切开。每页四角有对位十字，相邻页有重叠，可以对着十字拼接。',
+  screen: '每一页对应屏幕上「分块」里的一块（块号、十字、重叠都与屏幕一致），纸张方向自动选择。',
+  fit: '把整张图缩放到刚好放进一页纸里，不分页。'
+};
+let prBlob = null, prUrl = '', prBusy = false;
+function prInvalidate() { prBlob = null; if (prUrl) { URL.revokeObjectURL(prUrl); prUrl = ''; } prRefresh(); }
+function prRefresh() {
+  if (!S.img) return;
+  const o = G.pr, pl = printPlan();
+  setSeg('#prMode', o.mode); setSeg('#prOrient', o.land ? 'l' : 'p'); $('#prPaper').value = o.paper;
+  $('#prModeNote').textContent = PR_NOTE[o.mode];
+  $('#prOrient').style.display = o.mode === 'screen' ? 'none' : '';
+  $('#prOverlapRow').hidden = o.mode !== 'real'; $('#prWidthRow').hidden = o.mode === 'fit';
+  $('#prOverviewRow').hidden = pl.rows * pl.cols < 2;
+  $('#prMargin').value = o.margin; $('#prMarginVal').textContent = o.margin + ' mm';
+  $('#prOverlap').value = o.overlap; $('#prOverlapVal').textContent = o.overlap + ' mm';
+  $('#prMarks').checked = o.marks; $('#prOverview').checked = o.overview;
+  const total = pl.rows * pl.cols;
+  $('#prInfo').innerHTML = `打印大小：<b>${fmt(pl.imgW / 10, 1)} × ${fmt(pl.imgH / 10, 1)} cm</b><br>共 <b>${total}</b> 页（${pl.rows} 行 × ${pl.cols} 列）· ${o.paper} ${pl.land ? '横放' : '竖放'}`
+    + (total > 1 && o.overview ? ' · 另加 1 页拼接示意图' : '')
+    + (G.calibrated ? '' : '<br><span style="color:var(--danger)">还没校准屏幕，真实尺寸可能有偏差（到「尺寸」里校准）</span>')
+    + (pl.note ? `<br><span style="color:var(--muted)">${pl.note}</span>` : '');
+}
+function openPrint() {
+  if (!S.img) { toast('请先导入图片'); return; }
+  closeSheet(); endSpotEdit(); endPick();
+  const sw = Math.round(norm360(S.view.rot) / 90) % 2 === 1;
+  prWidthCm = fmt((sw ? S.img.h : S.img.w) * S.view.scale / ppmm() / 10, 1) * 1;
+  $('#prWidth').value = prWidthCm; if (!PAPERS[G.pr.paper]) G.pr.paper = 'A4';
+  prInvalidate(); $('#print').hidden = false;
+}
+$$('.btnPrint').forEach(b => b.addEventListener('click', openPrint));
+$('#prClose').addEventListener('click', () => { $('#print').hidden = true; });
+bindSeg('#prMode', v => { G.pr.mode = v; saveG(); prInvalidate(); });
+bindSeg('#prOrient', v => { G.pr.land = v === 'l'; saveG(); prInvalidate(); });
+$('#prPaper').addEventListener('change', e => { G.pr.paper = e.target.value; saveG(); prInvalidate(); });
+$('#prMargin').addEventListener('input', e => { G.pr.margin = +e.target.value; saveG(); prInvalidate(); });
+$('#prOverlap').addEventListener('input', e => { G.pr.overlap = +e.target.value; saveG(); prInvalidate(); });
+$('#prWidth').addEventListener('input', e => { const v = parseFloat(e.target.value); if (v > 0) { prWidthCm = v; prInvalidate(); } });
+$('#prMarks').addEventListener('change', e => { G.pr.marks = e.target.checked; saveG(); prInvalidate(); });
+$('#prOverview').addEventListener('change', e => { G.pr.overview = e.target.checked; saveG(); prInvalidate(); });
+
+async function ensurePdf(btn) {
+  if (prBlob) return prBlob;
+  if (prBusy) return null;
+  prBusy = true; const old = btn.textContent; btn.textContent = '生成中，请稍候…'; btn.disabled = true;
+  try { prBlob = await buildPrintPdf(); if (prUrl) URL.revokeObjectURL(prUrl); prUrl = URL.createObjectURL(prBlob); }
+  catch (e) { toast('生成 PDF 失败：' + (e && e.message || '未知错误'), 5000); prBlob = null; }
+  finally { prBusy = false; btn.textContent = old; btn.disabled = false; }
+  return prBlob;
+}
+$('#prShare').addEventListener('click', async e => {
+  const blob = await ensurePdf(e.currentTarget); if (!blob) return;
+  const file = new File([blob], (S.img.name || '描图') + '.pdf', { type: 'application/pdf' });
+  try { if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file] }); return; } }
+  catch (err) { if (err && err.name === 'AbortError') return; }
+  const a = document.createElement('a'); a.href = prUrl; a.download = file.name; document.body.appendChild(a); a.click(); a.remove();
+  toast('已生成。如果没有保存，请点「打开 PDF」，再用分享按钮保存', 5000);
+});
+$('#prOpen').addEventListener('click', async e => {
+  const blob = await ensurePdf(e.currentTarget); if (!blob) return;
+  const w = window.open(prUrl, '_blank');
+  if (!w) toast('浏览器拦截了新窗口，请允许弹出窗口后重试，或用「保存 / 分享」', 5000);
+});
+$('#prPrint').addEventListener('click', async e => {
+  const blob = await ensurePdf(e.currentTarget); if (!blob) return;
+  if (isIPad) {   // iPad：用系统的 PDF 查看器打印最可靠（保持实际大小）
+    const w = window.open(prUrl, '_blank');
+    toast(w ? '请点分享按钮 ⬆︎ →「打印」，并选「实际大小」' : '浏览器拦截了新窗口，请允许弹出窗口后重试', 6000); return;
+  }
+  const f = document.createElement('iframe'); f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0'; f.src = prUrl;
+  f.onload = () => { setTimeout(() => { try { f.contentWindow.focus(); f.contentWindow.print(); } catch (err) { window.open(prUrl, '_blank'); } }, 400); };
+  document.body.appendChild(f); setTimeout(() => f.remove(), 120000);
+});
+
+/* ====================================================================
    同步界面 / 信息
 ==================================================================== */
 function syncUI() {
@@ -1763,7 +2015,7 @@ async function boot() {
 boot();
 
 // 方便调试
-window.__lb = { S, G, setLocked, fit, refilter, exportCanvas, applyCrop };
+window.__lb = { S, G, setLocked, fit, refilter, exportCanvas, applyCrop, buildPrintPdf, printPlan };
 })();
 </script>
 </body>
